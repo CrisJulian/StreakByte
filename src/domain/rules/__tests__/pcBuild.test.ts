@@ -1,108 +1,274 @@
 import { describe, expect, it } from 'vitest';
+import type { PcBuildState, RamSlotId } from '../../../types/streakbyte';
 import {
+  applyThermalPaste,
   createInitialPcState,
+  fastenM2Screw,
   hasNextPcHint,
   installedPcPartsCount,
   isPcBuildComplete,
   isPcHintUsedForCurrentStep,
   missingPcParts,
   nextHint,
+  placeM2Screw,
   placePart,
+  pressM2Flat,
+  removeM2Screw,
+  rotateCpuPart,
   scorePcBuild,
+  seatGpuCard,
+  seatRamStick,
   selectPart,
+  toggleCpuLever,
+  toggleGpuLatch,
+  toggleRamClips,
   TOTAL_PC_PARTS,
+  wipeThermalPaste,
 } from '../pcBuild';
+
+function installAlignedCpu(startState: PcBuildState): PcBuildState {
+  let s = toggleCpuLever(startState).state;
+  while (s.cpuRotation !== 0) {
+    s = rotateCpuPart(s);
+  }
+  s = placePart(s, 'CPU', 'cpu_am5').state;
+  return toggleCpuLever(s).state;
+}
+
+function installPasteAndCooler(startState: PcBuildState): PcBuildState {
+  const pasted = applyThermalPaste(startState, 600).state;
+  return placePart(pasted, 'COOLER', 'cooler').state;
+}
+
+function installRamStick(startState: PcBuildState, slotId: RamSlotId): PcBuildState {
+  const opened = toggleRamClips(startState, slotId).state;
+  const placed = placePart(opened, slotId, 'ram').state;
+  return seatRamStick(placed, slotId).state;
+}
+
+function installM2Ssd(startState: PcBuildState): PcBuildState {
+  let s = removeM2Screw(startState).state;
+  s = placePart(s, 'M2', 'm2').state;
+  s = pressM2Flat(s).state;
+  s = placeM2Screw(s).state;
+  return fastenM2Screw(s).state;
+}
+
+function installGpuCard(startState: PcBuildState): PcBuildState {
+  let s = toggleGpuLatch(startState).state;
+  s = placePart(s, 'PCIE', 'gpu').state;
+  return seatGpuCard(s).state;
+}
 
 describe('pcBuild rules', () => {
   it('rejects a part in the wrong slot and counts a mistake', () => {
-    const { state, placed } = placePart(createInitialPcState(), 'A1', 'gpu');
+    const { state, placed } = placePart(
+      createInitialPcState({ initialCpuRotation: 90 }),
+      'A1',
+      'gpu',
+    );
     expect(placed).toBe(false);
     expect(state.bad).toBe(1);
     expect(state.message).toContain('PCIe x16');
   });
 
   it('asks for a part when none is selected', () => {
-    const { state, placed } = placePart(createInitialPcState(), 'M2');
+    const { state, placed } = placePart(createInitialPcState({ initialCpuRotation: 90 }), 'M2');
     expect(placed).toBe(false);
     expect(state.bad).toBe(0);
   });
 
   it('uses the selected part when none is dragged', () => {
-    const selected = selectPart(createInitialPcState(), 'm2');
-    const { state, placed } = placePart(selected, 'M2');
+    const selected = selectPart(createInitialPcState({ initialCpuRotation: 90 }), 'psu');
+    const { state, placed } = placePart(selected, 'PWR');
     expect(placed).toBe(true);
-    expect(state.m2).toBe(true);
+    expect(state.psu).toBe(true);
     expect(state.selectedPart).toBeNull();
   });
 
-  it('requires CPU to be installed before mounting the CPU cooler', () => {
-    const { state, placed } = placePart(createInitialPcState(), 'COOLER', 'cooler');
-    expect(placed).toBe(false);
-    expect(state.bad).toBe(1);
-    expect(state.message).toMatch(/Install the CPU/i);
+  it('enforces PCIe latch open -> compatible GPU place -> press to seat, rejecting PCIe x1 decoy', () => {
+    const initial = createInitialPcState({ initialCpuRotation: 90 });
 
-    const withCpu = placePart(createInitialPcState(), 'CPU', 'cpu').state;
-    expect(withCpu.cpu).toBe(true);
-    const withCooler = placePart(withCpu, 'COOLER', 'cooler');
+    const closedDrop = placePart(initial, 'PCIE', 'gpu');
+    expect(closedDrop.placed).toBe(false);
+    expect(closedDrop.state.message).toBe('Open the PCIe latch first.');
+
+    const opened = toggleGpuLatch(initial).state;
+    const decoyDrop = placePart(opened, 'PCIE', 'gpu_capture_x1');
+    expect(decoyDrop.placed).toBe(false);
+    expect(decoyDrop.state.bad).toBe(1);
+    expect(decoyDrop.state.message).toMatch(/PCIe x1/i);
+
+    const placed = placePart(opened, 'PCIE', 'gpu');
+    expect(placed.placed).toBe(true);
+    expect(placed.state.gpuState.status).toBe('placed_unseated');
+    expect(placed.state.gpu).toBe(false);
+
+    const seated = seatGpuCard(placed.state);
+    expect(seated.placed).toBe(true);
+    expect(seated.state.gpuState.status).toBe('seated');
+    expect(seated.state.gpuState.bracketSecured).toBe(false);
+    expect(seated.state.gpu).toBe(true);
+  });
+
+  it('enforces lift -> align -> place -> lock, paste warnings/wipe, and AM5 cooler bracket', () => {
+    const initial = createInitialPcState({ initialCpuRotation: 90 });
+
+    const leverDownDrop = placePart(initial, 'CPU', 'cpu_am5');
+    expect(leverDownDrop.placed).toBe(false);
+    expect(leverDownDrop.state.message).toBe('Lift the lever first.');
+
+    const lifted = toggleCpuLever(initial).state;
+    const decoyCpuDrop = placePart(lifted, 'CPU', 'cpu_lga1700');
+    expect(decoyCpuDrop.placed).toBe(false);
+    expect(decoyCpuDrop.state.bad).toBe(1);
+    expect(decoyCpuDrop.state.message).toContain('LGA1700');
+
+    const misalignedDrop = placePart(selectPart(lifted, 'cpu_am5'), 'CPU');
+    expect(misalignedDrop.placed).toBe(false);
+    expect(misalignedDrop.state.bad).toBe(0);
+
+    let rotated = misalignedDrop.state;
+    while (rotated.cpuRotation !== 0) {
+      rotated = rotateCpuPart(rotated);
+    }
+
+    const placedCpu = placePart(rotated, 'CPU', 'cpu_am5');
+    expect(placedCpu.placed).toBe(true);
+    expect(placedCpu.state.cpu).toBe(false);
+
+    const coolerBlocked = placePart(placedCpu.state, 'COOLER', 'cooler');
+    expect(coolerBlocked.placed).toBe(false);
+    expect(coolerBlocked.state.message).toBe('Lock the CPU first.');
+
+    const locked = toggleCpuLever(placedCpu.state).state;
+    expect(locked.cpu).toBe(true);
+
+    const tooLittle = applyThermalPaste(locked, 100);
+    expect(tooLittle.placed).toBe(true);
+    expect(tooLittle.state.thermalPaste).toBe('too_little');
+    expect(tooLittle.state.buildWarnings.some((w) => /overheat/i.test(w))).toBe(true);
+
+    const wiped = wipeThermalPaste(tooLittle.state);
+    expect(wiped.state.thermalPaste).toBe('none');
+    expect(wiped.state.buildWarnings).toEqual([]);
+
+    const goodPaste = applyThermalPaste(wiped.state, 600);
+    expect(goodPaste.state.thermalPaste).toBe('good');
+
+    const wrongCooler = placePart(goodPaste.state, 'COOLER', 'cooler_lga1700');
+    expect(wrongCooler.placed).toBe(false);
+    expect(wrongCooler.state.message).toContain('LGA1700');
+
+    const withCooler = placePart(goodPaste.state, 'COOLER', 'cooler');
     expect(withCooler.placed).toBe(true);
     expect(withCooler.state.cooler).toBe(true);
   });
 
-  it('blocks a filled slot and a third RAM stick', () => {
-    let s = createInitialPcState();
-    s = placePart(s, 'A1', 'ram').state;
+  it('enforces RAM clips -> DDR4 rejection -> DDR5 place -> press to seat and dual-channel warning', () => {
+    let s = createInitialPcState({ initialCpuRotation: 90 });
+
+    const closedDrop = placePart(s, 'A1', 'ram');
+    expect(closedDrop.placed).toBe(false);
+    expect(closedDrop.state.message).toBe('Open the clips first.');
+
+    s = toggleRamClips(s, 'A1').state;
+    const ddr4Drop = placePart(s, 'A1', 'ram_ddr4');
+    expect(ddr4Drop.placed).toBe(false);
+    expect(ddr4Drop.state.message).toBe('DDR4 RAM does not fit a DDR5 slot.');
+
+    const placedA1 = placePart(s, 'A1', 'ram').state;
+    expect(placedA1.ramSlots.A1).toBe('placed_unseated');
+    expect(placedA1.ram.A1).toBeUndefined();
+
+    s = seatRamStick(placedA1, 'A1').state;
+    expect(s.ram.A1).toBe(true);
     const dup = placePart(s, 'A1', 'ram');
     expect(dup.placed).toBe(false);
     expect(dup.state.message).toBe('That slot already has a part installed.');
-    s = placePart(s, 'B1', 'ram').state;
-    const third = placePart(s, 'A2', 'ram');
+
+    s = installRamStick(s, 'B1');
+    expect(s.buildWarnings).toContain('For dual-channel, use slots A2 and B2.');
+
+    const third = placePart(toggleRamClips(s, 'A2').state, 'A2', 'ram');
     expect(third.placed).toBe(false);
     expect(third.state.message).toBe('Both RAM sticks are already installed.');
   });
 
-  it('scores dual-channel correctly', () => {
-    let s = createInitialPcState();
-    for (const [slot, part] of [
-      ['CPU', 'cpu'],
-      ['COOLER', 'cooler'],
-      ['A1', 'ram'],
-      ['B1', 'ram'],
-      ['M2', 'm2'],
-      ['PCIE', 'gpu'],
-      ['PWR', 'psu'],
-    ] as const) {
-      s = placePart(s, slot, part).state;
-    }
-    expect(scorePcBuild(s)).toEqual({ accuracyPct: 88, missedDualChannel: true, usedRamSlots: 'A1 and B1' });
+  it('enforces M.2 screw removal, SATA decoy rejection, angled -> flat warning -> screw fasten', () => {
+    let s = createInitialPcState({ initialCpuRotation: 90 });
 
-    let d = createInitialPcState();
-    for (const [slot, part] of [
-      ['CPU', 'cpu'],
-      ['COOLER', 'cooler'],
-      ['A2', 'ram'],
-      ['B2', 'ram'],
-      ['M2', 'm2'],
-      ['PCIE', 'gpu'],
-      ['PWR', 'psu'],
-    ] as const) {
-      d = placePart(d, slot, part).state;
-    }
+    // Cannot drop SSD while screw is still installed
+    const blocked = placePart(s, 'M2', 'm2');
+    expect(blocked.placed).toBe(false);
+    expect(blocked.state.message).toBe('Remove the screw first.');
+
+    // Remove screw -> screw moves to tray
+    s = removeM2Screw(s).state;
+    expect(s.m2State).toEqual({ status: 'screw_removed', screwLocation: 'tray' });
+
+    // SATA decoy rejected
+    const sataBlocked = placePart(s, 'M2', 'ssd_sata');
+    expect(sataBlocked.placed).toBe(false);
+    expect(sataBlocked.state.message).toContain('SATA');
+
+    // Insert NVMe -> ssd_angled (m2 still false)
+    s = placePart(s, 'M2', 'm2').state;
+    expect(s.m2State.status).toBe('ssd_angled');
+    expect(s.m2).toBe(false);
+
+    // Press flat -> ssd_flat + unsecured warning
+    s = pressM2Flat(s).state;
+    expect(s.m2State.status).toBe('ssd_flat');
+    expect(s.m2).toBe(false);
+    expect(s.buildWarnings).toContain('M.2 SSD is not secured.');
+
+    // Place screw from tray -> screwLocation standoff, then fasten -> secured & warning cleared
+    s = placePart(s, 'M2', 'm2_screw').state;
+    expect(s.m2State.screwLocation).toBe('standoff');
+    s = fastenM2Screw(s).state;
+    expect(s.m2State.status).toBe('secured');
+    expect(s.m2).toBe(true);
+    expect(s.buildWarnings).not.toContain('M.2 SSD is not secured.');
+  });
+
+  it('scores dual-channel correctly', () => {
+    let s = installAlignedCpu(createInitialPcState({ initialCpuRotation: 90 }));
+    s = installPasteAndCooler(s);
+    s = installRamStick(s, 'A1');
+    s = installRamStick(s, 'B1');
+    s = installM2Ssd(s);
+    s = installGpuCard(s);
+    s = placePart(s, 'PWR', 'psu').state;
+    expect(scorePcBuild(s)).toEqual({
+      accuracyPct: 88,
+      missedDualChannel: true,
+      usedRamSlots: 'A1 and B1',
+    });
+
+    let d = installAlignedCpu(createInitialPcState({ initialCpuRotation: 90 }));
+    d = installPasteAndCooler(d);
+    d = installRamStick(d, 'A2');
+    d = installRamStick(d, 'B2');
+    d = installM2Ssd(d);
+    d = installGpuCard(d);
+    d = placePart(d, 'PWR', 'psu').state;
     expect(scorePcBuild(d).accuracyPct).toBe(100);
   });
 
   it('hints walk through the steps in order', () => {
-    let s = createInitialPcState();
+    let s = createInitialPcState({ initialCpuRotation: 90 });
     expect(nextHint(s).hintSlots).toEqual(['CPU']);
-    s = placePart(s, 'CPU', 'cpu').state;
+    s = installAlignedCpu(s);
     expect(nextHint(s).hintSlots).toEqual(['COOLER']);
-    s = placePart(s, 'COOLER', 'cooler').state;
+    s = installPasteAndCooler(s);
     expect(nextHint(s).hintSlots).toEqual(['A2', 'B2']);
-    s = placePart(placePart(s, 'A2', 'ram').state, 'B2', 'ram').state;
+    s = installRamStick(installRamStick(s, 'A2'), 'B2');
     expect(nextHint(s).hintSlots).toEqual(['M2']);
   });
 
   it('tracks installed parts, missing parts, completeness, and scores 0 on empty build', () => {
-    const empty = createInitialPcState();
+    const empty = createInitialPcState({ initialCpuRotation: 90 });
     expect(installedPcPartsCount(empty)).toBe(0);
     expect(isPcBuildComplete(empty)).toBe(false);
     expect(missingPcParts(empty)).toEqual([
@@ -115,25 +281,20 @@ describe('pcBuild rules', () => {
     ]);
     expect(scorePcBuild(empty).accuracyPct).toBe(0);
 
-    let full = empty;
-    for (const [slot, part] of [
-      ['CPU', 'cpu'],
-      ['COOLER', 'cooler'],
-      ['A2', 'ram'],
-      ['B2', 'ram'],
-      ['M2', 'm2'],
-      ['PCIE', 'gpu'],
-      ['PWR', 'psu'],
-    ] as const) {
-      full = placePart(full, slot, part).state;
-    }
+    let full = installAlignedCpu(empty);
+    full = installPasteAndCooler(full);
+    full = installRamStick(full, 'A2');
+    full = installRamStick(full, 'B2');
+    full = installM2Ssd(full);
+    full = installGpuCard(full);
+    full = placePart(full, 'PWR', 'psu').state;
     expect(installedPcPartsCount(full)).toBe(TOTAL_PC_PARTS);
     expect(isPcBuildComplete(full)).toBe(true);
     expect(missingPcParts(full)).toEqual([]);
   });
 
   it('locks the hint for the active step until the learner moves to the next step', () => {
-    let s = createInitialPcState();
+    let s = createInitialPcState({ initialCpuRotation: 90 });
     expect(hasNextPcHint(s)).toBe(true);
     expect(isPcHintUsedForCurrentStep(s)).toBe(false);
 
@@ -142,23 +303,21 @@ describe('pcBuild rules', () => {
     expect(isPcHintUsedForCurrentStep(s)).toBe(true);
     expect(hasNextPcHint(s)).toBe(false);
 
-    // Completing CPU unlocks the cooler step hint
-    s = placePart(s, 'CPU', 'cpu').state;
+    s = installAlignedCpu(s);
     expect(s.hintedStep).toBeNull();
     expect(isPcHintUsedForCurrentStep(s)).toBe(false);
     expect(hasNextPcHint(s)).toBe(true);
 
-    // Multi-stick RAM step keeps hint marked used until both sticks are placed
-    s = placePart(s, 'COOLER', 'cooler').state;
+    s = installPasteAndCooler(s);
     s = nextHint(s);
     expect(s.hintedStep).toBe('ram');
     expect(isPcHintUsedForCurrentStep(s)).toBe(true);
 
-    s = placePart(s, 'A2', 'ram').state;
+    s = installRamStick(s, 'A2');
     expect(s.hintedStep).toBe('ram');
     expect(isPcHintUsedForCurrentStep(s)).toBe(true);
 
-    s = placePart(s, 'B2', 'ram').state;
+    s = installRamStick(s, 'B2');
     expect(s.hintedStep).toBeNull();
     expect(isPcHintUsedForCurrentStep(s)).toBe(false);
     expect(hasNextPcHint(s)).toBe(true);

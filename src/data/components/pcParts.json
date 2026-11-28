@@ -1,0 +1,184 @@
+[
+  {
+    "id": "cpu_am5",
+    "type": "cpu",
+    "name": "CPU (AM5)",
+    "installedLabel": "CPU installed",
+    "swatch": "#38bdf8",
+    "socket": "AM5",
+    "powerDrawW": 65,
+    "requiredConnectors": [
+      "8-pin EPS"
+    ]
+  },
+  {
+    "id": "cpu_lga1700",
+    "type": "cpu",
+    "name": "CPU (LGA1700)",
+    "installedLabel": "CPU installed",
+    "swatch": "#f59e0b",
+    "socket": "LGA1700",
+    "powerDrawW": 125,
+    "requiredConnectors": [
+      "8-pin EPS"
+    ],
+    "isDecoy": true
+  },
+  {
+    "id": "thermal_paste",
+    "type": "paste",
+    "name": "Thermal paste",
+    "installedLabel": "Paste applied",
+    "swatch": "#94a3b8",
+    "powerDrawW": 0,
+    "requiredConnectors": []
+  },
+  {
+    "id": "cooler",
+    "type": "cooler",
+    "name": "CPU cooler (AM5)",
+    "installedLabel": "Cooler installed",
+    "swatch": "#cbd5e1",
+    "socket": "AM5",
+    "dimensionsMm": {
+      "l": 120,
+      "w": 120,
+      "h": 70
+    },
+    "powerDrawW": 5,
+    "requiredConnectors": [
+      "CPU_FAN"
+    ]
+  },
+  {
+    "id": "cooler_lga1700",
+    "type": "cooler",
+    "name": "CPU cooler (LGA1700)",
+    "installedLabel": "Cooler installed",
+    "swatch": "#f59e0b",
+    "socket": "LGA1700",
+    "dimensionsMm": {
+      "l": 120,
+      "w": 120,
+      "h": 70
+    },
+    "powerDrawW": 5,
+    "requiredConnectors": [
+      "CPU_FAN"
+    ],
+    "isDecoy": true
+  },
+  {
+    "id": "ram",
+    "type": "ram",
+    "name": "DDR5 RAM stick",
+    "installedLabel": "DDR5 RAM installed",
+    "swatch": "#129954",
+    "memoryType": "DDR5",
+    "quantity": 2,
+    "powerDrawW": 5,
+    "requiredConnectors": []
+  },
+  {
+    "id": "ram_ddr4",
+    "type": "ram",
+    "name": "DDR4 RAM stick",
+    "installedLabel": "DDR4 RAM",
+    "swatch": "#f59e0b",
+    "memoryType": "DDR4",
+    "quantity": 2,
+    "powerDrawW": 5,
+    "requiredConnectors": [],
+    "isDecoy": true
+  },
+  {
+    "id": "m2",
+    "type": "m2",
+    "name": "NVMe M.2 SSD (2280)",
+    "installedLabel": "M.2 installed",
+    "swatch": "#e5e5e5",
+    "formFactor": "M.2 2280",
+    "interface": "NVMe",
+    "powerDrawW": 6,
+    "requiredConnectors": []
+  },
+  {
+    "id": "ssd_sata",
+    "type": "m2",
+    "name": "2.5\" SATA SSD",
+    "installedLabel": "SATA SSD",
+    "swatch": "#f59e0b",
+    "formFactor": "2.5-inch",
+    "interface": "SATA",
+    "powerDrawW": 4,
+    "requiredConnectors": [
+      "SATA data",
+      "SATA power"
+    ],
+    "isDecoy": true
+  },
+  {
+    "id": "m2_screw",
+    "type": "screw",
+    "name": "M.2 screw",
+    "installedLabel": "Screw installed",
+    "swatch": "#94a3b8",
+    "formFactor": "M2x3mm",
+    "powerDrawW": 0,
+    "requiredConnectors": []
+  },
+  {
+    "id": "gpu",
+    "type": "gpu",
+    "name": "Graphics card",
+    "installedLabel": "GPU installed",
+    "swatch": "#9e9e9e",
+    "formFactor": "Dual-slot PCIe x16",
+    "lengthMm": 260,
+    "slotWidth": 2.5,
+    "pcieGen": 4,
+    "lanes": 16,
+    "tdpW": 200,
+    "dimensionsMm": {
+      "l": 260,
+      "w": 120,
+      "h": 45
+    },
+    "powerDrawW": 200,
+    "requiredConnectors": [
+      "8-pin PCIe"
+    ]
+  },
+  {
+    "id": "gpu_capture_x1",
+    "type": "gpu",
+    "name": "Capture card (PCIe x1)",
+    "installedLabel": "Capture card",
+    "swatch": "#f59e0b",
+    "formFactor": "Low-profile PCIe x1",
+    "lengthMm": 120,
+    "slotWidth": 1,
+    "pcieGen": 3,
+    "lanes": 1,
+    "tdpW": 15,
+    "powerDrawW": 15,
+    "requiredConnectors": [],
+    "isDecoy": true
+  },
+  {
+    "id": "psu",
+    "type": "psu",
+    "name": "Power supply",
+    "installedLabel": "Power installed",
+    "swatch": "#22d3ee",
+    "formFactor": "ATX",
+    "wattageW": 650,
+    "powerDrawW": 0,
+    "requiredConnectors": [],
+    "providedConnectors": [
+      "24-pin ATX",
+      "8-pin EPS",
+      "8-pin PCIe"
+    ]
+  }
+]

@@ -55,16 +55,28 @@ import {
   wireLink,
 } from '../domain/rules/network';
 import {
+  applyThermalPaste,
   createInitialPcState,
+  fastenM2Screw,
   hasNextPcHint,
   installedPcPartsCount,
   isPcBuildComplete,
   isPcHintUsedForCurrentStep,
   missingPcParts,
   nextHint,
+  placeM2Screw,
   placePart,
+  pressM2Flat,
+  removeM2Screw,
+  rotateCpuPart,
+  seatGpuCard,
+  seatRamStick,
   selectPart,
+  toggleCpuLever,
+  toggleGpuLatch,
+  toggleRamClips,
   TOTAL_PC_PARTS,
+  wipeThermalPaste,
 } from '../domain/rules/pcBuild';
 import {
   claimDailyQuest as claimDailyQuestRule,
@@ -157,8 +169,9 @@ import type {
   NetLinkId,
   NetworkLabState,
   PcBuildState,
-  PcPartId,
+  PcComponentId,
   PcSlotId,
+  RamSlotId,
   PracticeFilter,
   ProfileSettings,
   SessionLength,
@@ -469,8 +482,20 @@ export interface StreakByteStore {
   retryTimedLab: () => void;
 
   // PC Build lab
-  selectPcPart: (part: PcPartId | null) => void;
-  placePcPart: (slotId: PcSlotId, draggedPart?: PcPartId) => boolean;
+  selectPcPart: (part: PcComponentId | null) => void;
+  placePcPart: (slotId: PcSlotId, draggedPart?: PcComponentId) => boolean;
+  toggleCpuLever: () => boolean;
+  rotateCpu: () => void;
+  applyThermalPaste: (durationMs?: number) => boolean;
+  wipeThermalPaste: () => boolean;
+  toggleRamClips: (slotId: RamSlotId) => boolean;
+  seatRamStick: (slotId: RamSlotId) => boolean;
+  removeM2Screw: () => boolean;
+  pressM2Flat: () => boolean;
+  placeM2Screw: () => boolean;
+  fastenM2Screw: () => boolean;
+  toggleGpuLatch: () => boolean;
+  seatGpuCard: () => boolean;
   triggerPcHint: () => void;
   completePcBuild: () => void;
 
@@ -1498,6 +1523,137 @@ export const useStreakByteStore = create<StreakByteStore>()(
       placePcPart: (slotId, draggedPart) => {
         if (get().labTimedOut) return false;
         const { state, placed } = placePart(get().pc, slotId, draggedPart);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      toggleCpuLever: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = toggleCpuLever(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      rotateCpu: () => {
+        const current = get();
+        if (current.labTimedOut) return;
+        const prevRot = current.pc.cpuRotation;
+        const nextPc = rotateCpuPart(current.pc);
+        if (nextPc.cpuRotation === prevRot) return;
+        set({ pc: nextPc });
+        playSfx('snap', { enabled: current.profileSettings.soundEffects });
+      },
+
+      applyThermalPaste: (durationMs) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = applyThermalPaste(get().pc, durationMs);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      wipeThermalPaste: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = wipeThermalPaste(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      toggleRamClips: (slotId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = toggleRamClips(get().pc, slotId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      seatRamStick: (slotId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = seatRamStick(get().pc, slotId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      removeM2Screw: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = removeM2Screw(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      pressM2Flat: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = pressM2Flat(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      placeM2Screw: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = placeM2Screw(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      fastenM2Screw: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = fastenM2Screw(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      toggleGpuLatch: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = toggleGpuLatch(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      seatGpuCard: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = seatGpuCard(get().pc);
         set({
           pc: state,
           lastMistake: placed ? null : buildLabMistake('pc', state.message),

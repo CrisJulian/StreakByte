@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import { Icon } from '../components/Icon';
-import { LAB_REFERENCES } from '../data/references';
 import { deriveNetworkStepFlags } from '../domain/rules/network';
 import { useStreakByteStore } from '../store/useStreakByteStore';
 import { NetworkBuildLab } from './labs/NetworkBuildLab';
@@ -29,13 +28,13 @@ export function LessonPlayerView() {
     activeLab === 'net'
       ? deriveNetworkStepFlags(net)
       : [
-          pc.cpu,
-          pc.cooler,
-          Object.keys(pc.ram).length >= 2,
-          pc.m2,
-          pc.gpu,
-          pc.psu,
-        ];
+        pc.cpu,
+        pc.cooler,
+        Object.keys(pc.ram).length >= 2,
+        pc.m2,
+        pc.gpu,
+        pc.psu,
+      ];
   const totalSteps = stepDoneFlags.length;
   const curIdx = stepDoneFlags.findIndex((done) => !done);
   const stepLabel = curIdx < 0 ? 'All steps done' : `Step ${curIdx + 1} of ${totalSteps}`;
@@ -72,8 +71,8 @@ export function LessonPlayerView() {
               aria-pressed={activeLab === 'pc'}
               onClick={() => navigate('lesson/pc')}
               className={`min-h-9 px-3.5 border-0 font-bold text-[10.5px] uppercase tracking-[0.06em] cursor-pointer transition-colors ${activeLab === 'pc'
-                  ? 'bg-cyan text-cyan-ink'
-                  : 'bg-transparent text-ink hover:bg-panel2'
+                ? 'bg-cyan text-cyan-ink'
+                : 'bg-transparent text-ink hover:bg-panel2'
                 }`}
             >
               Final Lesson: Build a PC
@@ -83,8 +82,8 @@ export function LessonPlayerView() {
               aria-pressed={activeLab === 'net'}
               onClick={() => navigate('lesson/network')}
               className={`min-h-9 px-3.5 border-0 border-l border-ink font-bold text-[10.5px] uppercase tracking-[0.06em] cursor-pointer transition-colors ${activeLab === 'net'
-                  ? 'bg-cyan text-cyan-ink'
-                  : 'bg-transparent text-ink hover:bg-panel2'
+                ? 'bg-cyan text-cyan-ink'
+                : 'bg-transparent text-ink hover:bg-panel2'
                 }`}
             >
               Final Lesson: Build a Network
@@ -110,9 +109,8 @@ export function LessonPlayerView() {
             {stepLabel}
           </span>
           <span
-            className={`inline-flex items-center gap-1.5 min-h-9 px-3 py-1 border bg-panel font-bold text-[10.5px] uppercase tracking-[0.05em] ${
-              timerUrgent ? 'border-red text-red' : 'border-line text-ink'
-            }`}
+            className={`inline-flex items-center gap-1.5 min-h-9 px-3 py-1 border bg-panel font-bold text-[10.5px] uppercase tracking-[0.05em] ${timerUrgent ? 'border-red text-red' : 'border-line text-ink'
+              }`}
           >
             <Icon name="clock" className={`w-3.5 h-3.5 ${timerUrgent ? 'text-red' : 'text-cyan'}`} />
             {labSessionMode === 'timed' && <span>TIMED ·</span>}
@@ -181,29 +179,6 @@ export function LessonPlayerView() {
           >
             Take the quiz
           </button>
-        </section>
-
-        <section aria-labelledby="lesson-references" className="mt-8 pt-5 border-t border-line">
-          <h2
-            id="lesson-references"
-            className="text-[11px] font-bold text-muted uppercase tracking-[0.08em] mb-2.5"
-          >
-            References
-          </h2>
-          <ul className="grid gap-1.5 text-[12px]">
-            {LAB_REFERENCES[activeLab].map((ref) => (
-              <li key={ref.url}>
-                <a
-                  href={ref.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-cyan underline underline-offset-2"
-                >
-                  {ref.title}
-                </a>
-              </li>
-            ))}
-          </ul>
         </section>
       </div>
     </div>

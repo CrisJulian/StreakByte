@@ -28,6 +28,45 @@ describe('parseHash', () => {
   });
 });
 
+function installCpuInStore() {
+  const store = useStreakByteStore.getState();
+  store.toggleCpuLever();
+  while (useStreakByteStore.getState().pc.cpuRotation !== 0) {
+    store.rotateCpu();
+  }
+  store.placePcPart('CPU', 'cpu_am5');
+  store.toggleCpuLever();
+}
+
+function installCoolerInStore() {
+  const store = useStreakByteStore.getState();
+  store.applyThermalPaste(600);
+  store.placePcPart('COOLER', 'cooler');
+}
+
+function installRamInStore(slotId: 'A1' | 'A2' | 'B1' | 'B2') {
+  const store = useStreakByteStore.getState();
+  store.toggleRamClips(slotId);
+  store.placePcPart(slotId, 'ram');
+  store.seatRamStick(slotId);
+}
+
+function installM2InStore() {
+  const store = useStreakByteStore.getState();
+  store.removeM2Screw();
+  store.placePcPart('M2', 'm2');
+  store.pressM2Flat();
+  store.placeM2Screw();
+  store.fastenM2Screw();
+}
+
+function installGpuInStore() {
+  const store = useStreakByteStore.getState();
+  store.toggleGpuLatch();
+  store.placePcPart('PCIE', 'gpu');
+  store.seatGpuCard();
+}
+
 describe('useStreakByteStore', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -50,19 +89,22 @@ describe('useStreakByteStore', () => {
   it('tracks RAM slots, rejects duplicate filled slot, and calculates dual-channel accuracy on completion', () => {
     const store = useStreakByteStore.getState();
 
-    store.placePcPart('CPU', 'cpu');
-    store.placePcPart('COOLER', 'cooler');
+    installCpuInStore();
+    installCoolerInStore();
 
     // Install non-dual-channel RAM in A1 and B1
-    store.placePcPart('A1', 'ram');
+    installRamInStore('A1');
     // Try placing again into A1 (already filled)
     store.placePcPart('A1', 'ram');
     expect(useStreakByteStore.getState().pc.message).toBe('That slot already has a part installed.');
     expect(useStreakByteStore.getState().pc.ok).toBe(3);
 
-    store.placePcPart('B1', 'ram');
-    store.placePcPart('M2', 'm2');
-    store.placePcPart('PCIE', 'gpu');
+    installRamInStore('B1');
+    expect(useStreakByteStore.getState().pc.buildWarnings).toContain(
+      'For dual-channel, use slots A2 and B2.',
+    );
+    installM2InStore();
+    installGpuInStore();
     store.placePcPart('PWR', 'psu');
 
     useStreakByteStore.getState().completePcBuild();
@@ -76,12 +118,12 @@ describe('useStreakByteStore', () => {
 
   it('awards 100% accuracy when dual-channel A2 and B2 are used with zero errors', () => {
     const store = useStreakByteStore.getState();
-    store.placePcPart('CPU', 'cpu');
-    store.placePcPart('COOLER', 'cooler');
-    store.placePcPart('A2', 'ram');
-    store.placePcPart('B2', 'ram');
-    store.placePcPart('M2', 'm2');
-    store.placePcPart('PCIE', 'gpu');
+    installCpuInStore();
+    installCoolerInStore();
+    installRamInStore('A2');
+    installRamInStore('B2');
+    installM2InStore();
+    installGpuInStore();
     store.placePcPart('PWR', 'psu');
 
     useStreakByteStore.getState().completePcBuild();
@@ -576,12 +618,12 @@ describe('quiz flow in the store', () => {
       useStreakByteStore.getState().recordLessonResult(key, 4, 4);
     }
     const store = useStreakByteStore.getState();
-    store.placePcPart('CPU', 'cpu');
-    store.placePcPart('COOLER', 'cooler');
-    store.placePcPart('A2', 'ram');
-    store.placePcPart('B2', 'ram');
-    store.placePcPart('M2', 'm2');
-    store.placePcPart('PCIE', 'gpu');
+    installCpuInStore();
+    installCoolerInStore();
+    installRamInStore('A2');
+    installRamInStore('B2');
+    installM2InStore();
+    installGpuInStore();
     store.placePcPart('PWR', 'psu');
     useStreakByteStore.getState().completePcBuild();
 
@@ -608,12 +650,16 @@ describe('quiz flow in the store', () => {
     useStreakByteStore.getState().tickLessonTimer();
     expect(useStreakByteStore.getState().lessonSeconds).toBe(0);
     expect(useStreakByteStore.getState().labTimedOut).toBe(true);
-    expect(useStreakByteStore.getState().placePcPart('CPU', 'cpu')).toBe(false);
+    expect(useStreakByteStore.getState().toggleCpuLever()).toBe(false);
 
     useStreakByteStore.getState().retryTimedLab();
     expect(useStreakByteStore.getState().labTimedOut).toBe(false);
     expect(useStreakByteStore.getState().lessonSeconds).toBe(600);
-    expect(useStreakByteStore.getState().placePcPart('CPU', 'cpu')).toBe(true);
+    expect(useStreakByteStore.getState().toggleCpuLever()).toBe(true);
+    while (useStreakByteStore.getState().pc.cpuRotation !== 0) {
+      useStreakByteStore.getState().rotateCpu();
+    }
+    expect(useStreakByteStore.getState().placePcPart('CPU', 'cpu_am5')).toBe(true);
   });
 
   it('charges 25 XP for PcBuildLab and NetworkBuildLab hints and enforces XP/mode/completion guards', () => {
@@ -635,7 +681,7 @@ describe('quiz flow in the store', () => {
     expect(useStreakByteStore.getState().xpSpent).toBe(25);
 
     // Advancing to CPU cooler step unlocks next hint for 25 XP
-    useStreakByteStore.getState().placePcPart('CPU', 'cpu');
+    installCpuInStore();
     useStreakByteStore.getState().triggerPcHint();
     expect(useStreakByteStore.getState().xpSpent).toBe(50);
     expect(useStreakByteStore.getState().pc.message).toContain('Mount the CPU cooler');
@@ -698,7 +744,7 @@ describe('quiz flow in the store', () => {
     expect(useStreakByteStore.getState().pc.message).toContain('0/7 parts installed');
 
     // Partial build also fails
-    useStreakByteStore.getState().placePcPart('CPU', 'cpu');
+    installCpuInStore();
     useStreakByteStore.getState().completePcBuild();
     expect(useStreakByteStore.getState().view).toBe('lesson');
     expect(useStreakByteStore.getState().pc.message).toContain('1/7 parts installed');

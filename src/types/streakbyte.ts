@@ -19,7 +19,51 @@ export type SessionMode = 'guided' | 'timed';
 export type SessionLength = '5' | '10';
 
 export type PcPartId = 'cpu' | 'cooler' | 'ram' | 'm2' | 'gpu' | 'psu';
-export type PcSlotId = 'CPU' | 'COOLER' | 'A1' | 'A2' | 'B1' | 'B2' | 'M2' | 'PCIE' | 'PWR';
+export type PcComponentId =
+  | 'cpu_am5'
+  | 'cpu_lga1700'
+  | 'thermal_paste'
+  | 'cooler'
+  | 'cooler_lga1700'
+  | 'ram'
+  | 'ram_ddr4'
+  | 'm2'
+  | 'ssd_sata'
+  | 'm2_screw'
+  | 'gpu'
+  | 'gpu_capture_x1'
+  | 'psu';
+export type RamSlotId = 'A1' | 'A2' | 'B1' | 'B2';
+export type PcSlotId = 'CPU' | 'COOLER' | RamSlotId | 'M2' | 'PCIE' | 'PWR';
+export type CpuSocketState = 'lever_down' | 'lever_up' | 'cpu_placed' | 'locked';
+export type CpuRotation = 0 | 90 | 180 | 270;
+export type ThermalPasteState = 'none' | 'too_little' | 'good' | 'too_much';
+export type RamSlotState = 'clips_closed' | 'clips_open' | 'placed_unseated' | 'seated';
+export type M2SlotStatus =
+  | 'screw_installed'
+  | 'screw_removed'
+  | 'ssd_angled'
+  | 'ssd_flat'
+  | 'secured';
+export type ScrewLocation = 'standoff' | 'tray';
+
+export interface M2SlotState {
+  status: M2SlotStatus;
+  screwLocation: ScrewLocation;
+}
+
+export type GpuSlotStatus =
+  | 'latch_closed'
+  | 'latch_open'
+  | 'placed_unseated'
+  | 'seated'
+  | 'bracket_secured';
+
+export interface GpuSlotState {
+  status: GpuSlotStatus;
+  installedGpuId: PcComponentId | null;
+  bracketSecured: boolean;
+}
 
 export type NetDeviceId = 'router' | 'switch' | 'pc' | 'laptop';
 export type NetConfigurableDeviceId = 'pc' | 'laptop';
@@ -113,10 +157,21 @@ export interface LeaderboardStudent {
 }
 
 export interface PcBuildState {
-  selectedPart: PcPartId | null;
+  selectedPart: PcComponentId | null;
   cpu: boolean;
+  cpuSocketState: CpuSocketState;
+  cpuRotation: CpuRotation;
+  installedCpuId: PcComponentId | null;
+  thermalPaste: ThermalPasteState;
   cooler: boolean;
-  ram: Partial<Record<'A1' | 'A2' | 'B1' | 'B2', boolean>>;
+  coolerWarnings: string[];
+  ram: Partial<Record<RamSlotId, boolean>>;
+  ramSlots: Record<RamSlotId, RamSlotState>;
+  ramWarnings: string[];
+  m2State: M2SlotState;
+  m2Warnings: string[];
+  gpuState: GpuSlotState;
+  buildWarnings: string[];
   m2: boolean;
   gpu: boolean;
   psu: boolean;
@@ -126,6 +181,8 @@ export interface PcBuildState {
   hintSlots: PcSlotId[];
   hintTick: number;
   hintedStep: PcPartId | null;
+  lastPlacedSlot: PcSlotId | null;
+  lastPlacedTick: number;
 }
 
 export type NetworkHintStep =

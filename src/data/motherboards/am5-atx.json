@@ -1,0 +1,593 @@
+{
+  "id": "am5_atx_standard",
+  "name": "AM5 ATX Motherboard",
+  "socket": "AM5",
+  "basePowerDrawW": 35,
+  "ramDualChannelSlots": [
+    "A2",
+    "B2"
+  ],
+  "ramSeatHoldMs": 450,
+  "viewBox": {
+    "width": 640,
+    "height": 440
+  },
+  "boardRect": {
+    "x": 8,
+    "y": 8,
+    "width": 624,
+    "height": 424
+  },
+  "mountingHoles": [
+    {
+      "cx": 30,
+      "cy": 30,
+      "r": 8
+    },
+    {
+      "cx": 610,
+      "cy": 30,
+      "r": 8
+    },
+    {
+      "cx": 30,
+      "cy": 410,
+      "r": 8
+    },
+    {
+      "cx": 610,
+      "cy": 410,
+      "r": 8
+    }
+  ],
+  "decorations": {
+    "rearIo": {
+      "x": 48,
+      "y": 54,
+      "w": 76,
+      "h": 114,
+      "label": "Rear I/O",
+      "labelPos": {
+        "x": 86,
+        "y": 186
+      }
+    },
+    "vrm": {
+      "x": 136,
+      "y": 54,
+      "w": 16,
+      "h": 114,
+      "label": "VRM",
+      "labelPos": {
+        "x": 144,
+        "y": 186
+      }
+    },
+    "chipset": {
+      "x": 424,
+      "y": 246,
+      "w": 104,
+      "h": 88,
+      "label": "Chipset",
+      "labelPos": {
+        "x": 476,
+        "y": 354
+      }
+    },
+    "cmos": {
+      "cx": 268,
+      "cy": 396,
+      "r": 15,
+      "label": "CMOS battery",
+      "labelPos": {
+        "x": 332,
+        "y": 401
+      }
+    },
+    "sata": {
+      "ports": [
+        {
+          "x": 424,
+          "y": 374,
+          "w": 36,
+          "h": 14
+        },
+        {
+          "x": 468,
+          "y": 374,
+          "w": 36,
+          "h": 14
+        }
+      ],
+      "label": "SATA",
+      "labelPos": {
+        "x": 444,
+        "y": 408
+      }
+    }
+  },
+  "ramGroup": {
+    "label": "RAM slots (DIMM)",
+    "labelPos": {
+      "x": 403,
+      "y": 218
+    },
+    "badge": {
+      "cx": 387,
+      "cy": 20,
+      "num": 3
+    }
+  },
+  "slots": [
+    {
+      "id": "cpu_socket_am5",
+      "slotId": "CPU",
+      "accepts": "cpu",
+      "socket": "AM5",
+      "requiredRotation": 0,
+      "label": "CPU socket",
+      "labelPos": {
+        "x": 243,
+        "y": 198
+      },
+      "ariaLabel": "CPU socket",
+      "position": {
+        "x": 168,
+        "y": 44
+      },
+      "size": {
+        "w": 150,
+        "h": 134
+      },
+      "badge": {
+        "cx": 188,
+        "cy": 64,
+        "num": 1
+      },
+      "states": [
+        "lever_down",
+        "lever_up",
+        "cpu_placed",
+        "locked"
+      ],
+      "hotspots": {
+        "dropzone": {
+          "x": 168,
+          "y": 44,
+          "w": 150,
+          "h": 134
+        },
+        "lever": {
+          "x": 316,
+          "y": 82,
+          "w": 24,
+          "h": 92,
+          "pivot": {
+            "x": 326,
+            "y": 166
+          }
+        }
+      }
+    },
+    {
+      "id": "cpu_cooler_mount",
+      "slotId": "COOLER",
+      "accepts": "cooler",
+      "socket": "AM5",
+      "label": "Mount CPU cooler",
+      "installedLabel": "CPU + cooler",
+      "labelPos": {
+        "x": 243,
+        "y": 198
+      },
+      "ariaLabel": "CPU cooler mount",
+      "position": {
+        "x": 168,
+        "y": 44
+      },
+      "size": {
+        "w": 150,
+        "h": 134
+      },
+      "badge": {
+        "cx": 188,
+        "cy": 64,
+        "num": 2
+      },
+      "states": [
+        "blocked",
+        "ready",
+        "paste_applied",
+        "installed"
+      ],
+      "pasteThresholdsMs": {
+        "goodMinMs": 350,
+        "tooMuchMinMs": 1100
+      },
+      "pasteZone": {
+        "cx": 243,
+        "cy": 111,
+        "radii": {
+          "too_little": 4,
+          "good": 10,
+          "too_much": 20
+        }
+      },
+      "hotspots": {
+        "dropzone": {
+          "x": 168,
+          "y": 44,
+          "w": 150,
+          "h": 134
+        }
+      }
+    },
+    {
+      "id": "dimm_a1",
+      "slotId": "A1",
+      "accepts": "ram",
+      "memoryType": "DDR5",
+      "label": "A1",
+      "labelPos": {
+        "x": 355,
+        "y": 198
+      },
+      "ariaLabel": "RAM slot A1",
+      "position": {
+        "x": 344,
+        "y": 44
+      },
+      "size": {
+        "w": 22,
+        "h": 134
+      },
+      "states": [
+        "clips_closed",
+        "clips_open",
+        "placed_unseated",
+        "seated"
+      ],
+      "hotspots": {
+        "dropzone": {
+          "x": 344,
+          "y": 44,
+          "w": 22,
+          "h": 134
+        },
+        "topClip": {
+          "x": 342,
+          "y": 32,
+          "w": 26,
+          "h": 14,
+          "pivot": {
+            "x": 355,
+            "y": 44
+          }
+        },
+        "bottomClip": {
+          "x": 342,
+          "y": 176,
+          "w": 26,
+          "h": 14,
+          "pivot": {
+            "x": 355,
+            "y": 178
+          }
+        }
+      }
+    },
+    {
+      "id": "dimm_a2",
+      "slotId": "A2",
+      "accepts": "ram",
+      "memoryType": "DDR5",
+      "label": "A2",
+      "labelPos": {
+        "x": 387,
+        "y": 198
+      },
+      "ariaLabel": "RAM slot A2",
+      "position": {
+        "x": 376,
+        "y": 44
+      },
+      "size": {
+        "w": 22,
+        "h": 134
+      },
+      "states": [
+        "clips_closed",
+        "clips_open",
+        "placed_unseated",
+        "seated"
+      ],
+      "hotspots": {
+        "dropzone": {
+          "x": 376,
+          "y": 44,
+          "w": 22,
+          "h": 134
+        },
+        "topClip": {
+          "x": 374,
+          "y": 32,
+          "w": 26,
+          "h": 14,
+          "pivot": {
+            "x": 387,
+            "y": 44
+          }
+        },
+        "bottomClip": {
+          "x": 374,
+          "y": 176,
+          "w": 26,
+          "h": 14,
+          "pivot": {
+            "x": 387,
+            "y": 178
+          }
+        }
+      }
+    },
+    {
+      "id": "dimm_b1",
+      "slotId": "B1",
+      "accepts": "ram",
+      "memoryType": "DDR5",
+      "label": "B1",
+      "labelPos": {
+        "x": 419,
+        "y": 198
+      },
+      "ariaLabel": "RAM slot B1",
+      "position": {
+        "x": 408,
+        "y": 44
+      },
+      "size": {
+        "w": 22,
+        "h": 134
+      },
+      "states": [
+        "clips_closed",
+        "clips_open",
+        "placed_unseated",
+        "seated"
+      ],
+      "hotspots": {
+        "dropzone": {
+          "x": 408,
+          "y": 44,
+          "w": 22,
+          "h": 134
+        },
+        "topClip": {
+          "x": 406,
+          "y": 32,
+          "w": 26,
+          "h": 14,
+          "pivot": {
+            "x": 419,
+            "y": 44
+          }
+        },
+        "bottomClip": {
+          "x": 406,
+          "y": 176,
+          "w": 26,
+          "h": 14,
+          "pivot": {
+            "x": 419,
+            "y": 178
+          }
+        }
+      }
+    },
+    {
+      "id": "dimm_b2",
+      "slotId": "B2",
+      "accepts": "ram",
+      "memoryType": "DDR5",
+      "label": "B2",
+      "labelPos": {
+        "x": 451,
+        "y": 198
+      },
+      "ariaLabel": "RAM slot B2",
+      "position": {
+        "x": 440,
+        "y": 44
+      },
+      "size": {
+        "w": 22,
+        "h": 134
+      },
+      "states": [
+        "clips_closed",
+        "clips_open",
+        "placed_unseated",
+        "seated"
+      ],
+      "hotspots": {
+        "dropzone": {
+          "x": 440,
+          "y": 44,
+          "w": 22,
+          "h": 134
+        },
+        "topClip": {
+          "x": 438,
+          "y": 32,
+          "w": 26,
+          "h": 14,
+          "pivot": {
+            "x": 451,
+            "y": 44
+          }
+        },
+        "bottomClip": {
+          "x": 438,
+          "y": 176,
+          "w": 26,
+          "h": 14,
+          "pivot": {
+            "x": 451,
+            "y": 178
+          }
+        }
+      }
+    },
+    {
+      "id": "power_24pin",
+      "slotId": "PWR",
+      "accepts": "psu",
+      "label": "24-pin power",
+      "labelPos": {
+        "x": 546,
+        "y": 182
+      },
+      "ariaLabel": "24-pin power connector",
+      "position": {
+        "x": 500,
+        "y": 56
+      },
+      "size": {
+        "w": 92,
+        "h": 106
+      },
+      "badge": {
+        "cx": 500,
+        "cy": 54,
+        "num": 6
+      },
+      "states": [
+        "empty",
+        "installed"
+      ],
+      "hotspots": {
+        "dropzone": {
+          "x": 500,
+          "y": 56,
+          "w": 92,
+          "h": 106
+        }
+      }
+    },
+    {
+      "id": "m2_slot_1",
+      "slotId": "M2",
+      "accepts": "m2",
+      "formFactor": "M.2 2280",
+      "interface": "NVMe",
+      "angledDeg": 28,
+      "screwHoldMs": 500,
+      "pressFlatHoldMs": 350,
+      "label": "M.2 slot (SSD)",
+      "labelPos": {
+        "x": 185,
+        "y": 298
+      },
+      "ariaLabel": "M.2 SSD slot",
+      "position": {
+        "x": 130,
+        "y": 254
+      },
+      "size": {
+        "w": 210,
+        "h": 24
+      },
+      "badge": {
+        "cx": 240,
+        "cy": 266,
+        "num": 4
+      },
+      "states": [
+        "screw_installed",
+        "screw_removed",
+        "ssd_angled",
+        "ssd_flat",
+        "secured"
+      ],
+      "hotspots": {
+        "dropzone": {
+          "x": 130,
+          "y": 254,
+          "w": 210,
+          "h": 24
+        },
+        "standoff": {
+          "x": 120,
+          "y": 244,
+          "w": 44,
+          "h": 44,
+          "cx": 142,
+          "cy": 266
+        },
+        "connector": {
+          "x": 324,
+          "y": 254,
+          "w": 16,
+          "h": 24,
+          "pivot": {
+            "x": 332,
+            "y": 266
+          }
+        }
+      }
+    },
+    {
+      "id": "pcie_x16_1",
+      "slotId": "PCIE",
+      "accepts": "gpu",
+      "pcieGen": 5,
+      "lanes": 16,
+      "seatHoldMs": 450,
+      "latchOpenDeg": 42,
+      "label": "PCIe x16 (graphics card)",
+      "labelPos": {
+        "x": 115,
+        "y": 378
+      },
+      "ariaLabel": "PCIe x16 graphics card slot",
+      "position": {
+        "x": 48,
+        "y": 336
+      },
+      "size": {
+        "w": 320,
+        "h": 22
+      },
+      "badge": {
+        "cx": 208,
+        "cy": 347,
+        "num": 5
+      },
+      "states": [
+        "latch_closed",
+        "latch_open",
+        "placed_unseated",
+        "seated",
+        "bracket_secured"
+      ],
+      "hotspots": {
+        "dropzone": {
+          "x": 48,
+          "y": 336,
+          "w": 320,
+          "h": 22
+        },
+        "latch": {
+          "x": 362,
+          "y": 325,
+          "w": 44,
+          "h": 44,
+          "pivot": {
+            "x": 368,
+            "y": 347
+          }
+        }
+      }
+    }
+  ]
+}

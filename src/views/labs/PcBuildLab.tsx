@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -8,7 +8,6 @@ import {
   pointerWithin,
   rectIntersection,
   useDraggable,
-  useDroppable,
   useSensor,
   useSensors,
   type CollisionDetection,
@@ -17,16 +16,29 @@ import {
 } from '@dnd-kit/core';
 import { CornerBrackets } from '../../components/ByteMascotSvg';
 import { Icon } from '../../components/Icon';
+import { BoardView } from '../../components/pcLab/BoardView';
+import { CpuChipSvg } from '../../components/pcLab/svg/CpuChipSvg';
 import { LESSON_XP_BY_KEY } from '../../data/curriculum';
+import {
+  DEFAULT_MOTHERBOARD,
+  getComponentById,
+  PC_COMPONENTS,
+  type PcComponentData,
+} from '../../data/pcLabData';
+import { getCoolerSubSteps } from '../../domain/rules/coolerMount';
+import { getCpuSubSteps, isCpuAligned } from '../../domain/rules/cpuSocket';
+import { getGpuSubSteps } from '../../domain/rules/gpuSlot';
+import { getM2SubSteps } from '../../domain/rules/m2Slot';
 import {
   hasNextPcHint,
   installedPcPartsCount,
   isPcHintUsedForCurrentStep,
   TOTAL_PC_PARTS,
 } from '../../domain/rules/pcBuild';
+import { committedRamCount, getRamSubSteps } from '../../domain/rules/ramSlot';
 import { calculateTotalXp, LAB_HINT_COST_XP } from '../../domain/rules/xp';
 import { useStreakByteStore } from '../../store/useStreakByteStore';
-import type { PcPartId, PcSlotId } from '../../types/streakbyte';
+import type { CpuRotation, PcComponentId, PcSlotId } from '../../types/streakbyte';
 
 const pointerFirstCollision: CollisionDetection = (args) => {
   const pointerHits = pointerWithin(args);
@@ -34,141 +46,84 @@ const pointerFirstCollision: CollisionDetection = (args) => {
 };
 
 interface PcStep {
+  id: string;
   label: string;
   done: boolean;
 }
 
-const PART_META: { id: PcPartId; swatch: string; label: string }[] = [
-  { id: 'cpu', swatch: '#38bdf8', label: 'CPU' },
-  { id: 'cooler', swatch: '#cbd5e1', label: 'CPU cooler' },
-  { id: 'ram', swatch: '#129954', label: 'RAM stick' },
-  { id: 'm2', swatch: '#e5e5e5', label: 'M.2 SSD' },
-  { id: 'gpu', swatch: '#9e9e9e', label: 'Graphics card' },
-  { id: 'psu', swatch: '#22d3ee', label: 'Power supply' },
-];
-
 interface DraggablePartButtonProps {
-  partId: PcPartId;
-  swatch: string;
+  part: PcComponentData;
   label: string;
   selected: boolean;
   disabled: boolean;
+  cpuRotation?: CpuRotation;
+  buttonClassName?: string;
   onSelect: () => void;
+  onRotateCpu?: () => void;
 }
 
 function DraggablePartButton({
-  partId,
-  swatch,
+  part,
   label,
   selected,
   disabled,
+  cpuRotation,
+  buttonClassName,
   onSelect,
+  onRotateCpu,
 }: DraggablePartButtonProps) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: `pc-part-${partId}`,
-    data: { partId },
+    id: `pc-part-${part.id}`,
+    data: { partId: part.id },
     disabled,
   });
 
-  return (
-    <button
-      ref={setNodeRef}
-      type="button"
-      disabled={disabled}
-      {...attributes}
-      {...listeners}
-      aria-pressed={selected}
-      onClick={onSelect}
-      className={`flex items-center gap-2 min-h-9 px-2.5 border font-bold text-[11px] text-left cursor-pointer transition-colors touch-none ${disabled ? 'opacity-45 cursor-not-allowed pointer-events-none' : ''
-        } ${isDragging ? 'opacity-40' : ''} ${selected
-          ? 'border-cyan bg-you text-ink'
-          : 'border-line bg-panel hover:border-ink hover:bg-panel2'
-        }`}
-    >
-      <i
-        className="w-[18px] h-3 flex-none border border-ink/50"
-        style={{ background: swatch }}
-      />
-      <span>{label}</span>
-    </button>
-  );
-}
-
-interface DroppableSlotProps {
-  slotId: PcSlotId;
-  ariaLabel: string;
-  filledPart: PcPartId | null;
-  hinted: boolean;
-  hintTick: number;
-  onActivate: () => void;
-  children: ReactNode;
-}
-
-function DroppableSlot({
-  slotId,
-  ariaLabel,
-  filledPart,
-  hinted,
-  hintTick,
-  onActivate,
-  children,
-}: DroppableSlotProps) {
-  const { setNodeRef, isOver } = useDroppable({
-    id: `pc-slot-${slotId}`,
-    data: { slotId },
-  });
-
-  const classes = [
-    'slot',
-    filledPart ? 'filled' : '',
-    isOver && !filledPart ? 'over' : '',
-    hinted ? 'hint' : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const isCpu = part.type === 'cpu';
 
   return (
-    <g
-      key={hinted ? `${slotId}-${hintTick}` : slotId}
-      ref={setNodeRef as unknown as React.Ref<SVGGElement>}
-      className={classes}
-      data-slot={slotId}
-      data-part={filledPart ?? undefined}
-      tabIndex={0}
-      role="button"
-      aria-label={ariaLabel}
-      onClick={onActivate}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onActivate();
-        }
-      }}
-    >
-      {children}
-    </g>
-  );
-}
-
-interface StepBadgeProps {
-  cx: number;
-  cy: number;
-  num: number;
-  done: boolean;
-}
-
-function StepBadge({ cx, cy, num, done }: StepBadgeProps) {
-  return (
-    <g className={`badge ${done ? 'done' : ''}`} pointerEvents="none">
-      <circle cx={cx} cy={cy} r={12} />
-      {done ? (
-        <path d={`m${cx - 6} ${cy} 4 4 8-8`} />
-      ) : (
-        <text x={cx} y={cy + 5}>
-          {num}
-        </text>
+    <div className="flex items-stretch gap-1">
+      <button
+        ref={setNodeRef}
+        type="button"
+        disabled={disabled}
+        {...attributes}
+        {...listeners}
+        aria-pressed={selected}
+        onClick={onSelect}
+        className={`flex-1 flex items-center gap-2 min-h-9 px-2.5 border font-bold text-[11px] text-left cursor-pointer transition-colors ${isDragging ? 'touch-none opacity-40' : 'touch-pan-y'} select-none [-webkit-touch-callout:none] ${disabled ? 'opacity-45 cursor-not-allowed pointer-events-none' : ''
+          } ${selected
+            ? 'border-cyan bg-you text-ink'
+            : 'border-line bg-panel hover:border-ink hover:bg-panel2'
+          } ${buttonClassName ?? ''}`}
+      >
+        <i
+          className="w-[18px] h-3 flex-none border border-ink/50"
+          style={{ background: part.swatch }}
+        />
+        <span className="truncate">{label}</span>
+      </button>
+      {isCpu && onRotateCpu && (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onRotateCpu}
+          aria-label={`Rotate ${part.name} graphic`}
+          title={`Rotate ${part.name} 90° (R)`}
+          className="flex items-center justify-center w-9 min-h-9 border border-line bg-panel hover:border-ink hover:bg-panel2 cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+        >
+          <svg width="26" height="26" viewBox="0 0 36 36" aria-hidden="true">
+            <CpuChipSvg
+              id={`tray-chip-${part.id}`}
+              x={3}
+              y={3}
+              size={30}
+              socket={part.socket ?? 'AM5'}
+              rotation={cpuRotation ?? 0}
+            />
+          </svg>
+        </button>
       )}
-    </g>
+    </div>
   );
 }
 
@@ -181,40 +136,95 @@ export function PcBuildLab() {
   const xpSpent = useStreakByteStore((s) => s.xpSpent);
   const selectPcPart = useStreakByteStore((s) => s.selectPcPart);
   const placePcPart = useStreakByteStore((s) => s.placePcPart);
+  const toggleCpuLever = useStreakByteStore((s) => s.toggleCpuLever);
+  const rotateCpu = useStreakByteStore((s) => s.rotateCpu);
+  const applyThermalPaste = useStreakByteStore((s) => s.applyThermalPaste);
+  const wipeThermalPaste = useStreakByteStore((s) => s.wipeThermalPaste);
+  const toggleRamClips = useStreakByteStore((s) => s.toggleRamClips);
+  const seatRamStick = useStreakByteStore((s) => s.seatRamStick);
+  const removeM2Screw = useStreakByteStore((s) => s.removeM2Screw);
+  const pressM2Flat = useStreakByteStore((s) => s.pressM2Flat);
+  const fastenM2Screw = useStreakByteStore((s) => s.fastenM2Screw);
+  const toggleGpuLatch = useStreakByteStore((s) => s.toggleGpuLatch);
+  const seatGpuCard = useStreakByteStore((s) => s.seatGpuCard);
   const triggerPcHint = useStreakByteStore((s) => s.triggerPcHint);
   const completePcBuild = useStreakByteStore((s) => s.completePcBuild);
-  const [draggingPart, setDraggingPart] = useState<PcPartId | null>(null);
+
+  const [draggingPart, setDraggingPart] = useState<PcComponentId | null>(null);
+  const [showDebug, setShowDebug] = useState(false);
+
+  const isDev = import.meta.env.DEV;
+  const cpuSeatedOrLocked =
+    pc.cpuSocketState === 'cpu_placed' || pc.cpuSocketState === 'locked';
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'r' && e.key !== 'R') return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (labTimedOut || cpuSeatedOrLocked) return;
+      e.preventDefault();
+      rotateCpu();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [cpuSeatedOrLocked, labTimedOut, rotateCpu]);
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 5 } }),
   );
 
-  const ramCount = Object.keys(pc.ram).length;
-  const ramLeft = 2 - ramCount;
+  const ramSeatedCount = Object.keys(pc.ram).length;
+  const ramCommitted = committedRamCount(pc.ramSlots);
+  const ramLeft = 2 - ramCommitted;
   const installedCount = installedPcPartsCount(pc);
   const allInstalled = installedCount === TOTAL_PC_PARTS;
 
+  const cpuSubSteps = getCpuSubSteps(pc.cpuSocketState);
+  const coolerSubSteps = getCoolerSubSteps(pc.thermalPaste, pc.cooler);
+  const ramSubSteps = getRamSubSteps(pc.ramSlots);
+  const m2SubSteps = getM2SubSteps(pc.m2State);
+  const gpuSubSteps = getGpuSubSteps(pc.gpuState);
+  const m2Inserted =
+    pc.m2State.status === 'ssd_angled' ||
+    pc.m2State.status === 'ssd_flat' ||
+    pc.m2State.status === 'secured';
+  const gpuInserted =
+    pc.gpuState.status === 'placed_unseated' ||
+    pc.gpuState.status === 'seated' ||
+    pc.gpuState.status === 'bracket_secured';
+  const screwComponent = PC_COMPONENTS.find((p) => p.type === 'screw');
+  const trayComponents = PC_COMPONENTS.filter((p) => p.type !== 'screw');
+
   const steps: PcStep[] = [
-    { label: 'Install CPU', done: pc.cpu },
-    { label: 'Mount cooler', done: pc.cooler },
-    { label: 'Insert RAM', done: ramCount >= 2 },
-    { label: 'Install M.2 SSD', done: pc.m2 },
-    { label: 'Install GPU', done: pc.gpu },
-    { label: 'Connect power', done: pc.psu },
+    { id: 'cpu', label: 'Install CPU', done: pc.cpu },
+    { id: 'cooler', label: 'Mount cooler', done: pc.cooler },
+    { id: 'ram', label: 'Insert RAM', done: ramSeatedCount >= 2 },
+    { id: 'm2', label: 'Install M.2 SSD', done: pc.m2 },
+    { id: 'gpu', label: 'Install GPU', done: pc.gpu },
+    { id: 'psu', label: 'Connect power', done: pc.psu },
   ];
 
   const firstUndoneIdx = steps.findIndex((s) => !s.done);
 
   const handleDragStart = (event: DragStartEvent) => {
-    const partId = event.active.data.current?.partId as PcPartId | undefined;
+    const partId = event.active.data.current?.partId as PcComponentId | undefined;
     if (partId) {
       setDraggingPart(partId);
     }
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
-    const partId = event.active.data.current?.partId as PcPartId | undefined;
+    const partId = event.active.data.current?.partId as PcComponentId | undefined;
     const slotId = event.over?.data.current?.slotId as PcSlotId | undefined;
     setDraggingPart(null);
     if (partId && slotId) {
@@ -222,7 +232,7 @@ export function PcBuildLab() {
     }
   };
 
-  const draggingMeta = draggingPart ? PART_META.find((p) => p.id === draggingPart) : null;
+  const draggingMeta = draggingPart ? getComponentById(draggingPart) ?? null : null;
   const availableXp = calculateTotalXp(completions, LESSON_XP_BY_KEY, labBonusXp, xpSpent);
   const hintUsedForStep = isPcHintUsedForCurrentStep(pc);
   const hasHint = hasNextPcHint(pc);
@@ -241,6 +251,8 @@ export function PcBuildLab() {
             ? `Need ${LAB_HINT_COST_XP} XP to buy a hint (you have ${availableXp} XP)`
             : `Buy next-step hint for ${LAB_HINT_COST_XP} XP`;
 
+  const cpuAligned = isCpuAligned(pc.cpuRotation, 0);
+
   return (
     <DndContext
       sensors={sensors}
@@ -258,262 +270,44 @@ export function PcBuildLab() {
           <CornerBrackets />
           <div className="flex justify-between items-center gap-3 flex-wrap mb-2">
             <h2 className="m-0 font-head text-[16px] font-bold">Build a PC</h2>
-            <span className="text-muted text-[11px]">
-              Drag a part onto the board, or select it in the tray and tap a slot.
-            </span>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-muted text-[11px]">
+                Drag a part onto the board, or select it in the tray and tap a slot.
+              </span>
+              {isDev && (
+                <button
+                  type="button"
+                  aria-pressed={showDebug}
+                  onClick={() => setShowDebug((v) => !v)}
+                  className={`min-h-7 px-2 border font-mono text-[10px] font-bold uppercase tracking-[0.05em] cursor-pointer transition-colors ${showDebug
+                      ? 'border-cyan bg-you text-ink'
+                      : 'border-line bg-panel text-muted hover:text-ink hover:border-ink'
+                    }`}
+                >
+                  Debug {showDebug ? 'ON' : 'OFF'}
+                </button>
+              )}
+            </div>
           </div>
 
-          <svg
-            className="pcb"
-            viewBox="0 0 640 440"
-            role="group"
-            aria-label="Motherboard with slots for CPU, cooler, RAM, M.2 SSD, graphics card and power"
-          >
-            <rect className="bd" x="8" y="8" width="624" height="424" />
-            <circle className="hole" cx="30" cy="30" r="8" />
-            <circle className="hole" cx="610" cy="30" r="8" />
-            <circle className="hole" cx="30" cy="410" r="8" />
-            <circle className="hole" cx="610" cy="410" r="8" />
+          <BoardView
+            board={DEFAULT_MOTHERBOARD}
+            pc={pc}
+            draggingPartId={draggingPart}
+            showDebug={isDev && showDebug}
+            disabled={labTimedOut}
+            onActivateSlot={(slotId) => placePcPart(slotId)}
+            onToggleLever={() => toggleCpuLever()}
+            onApplyPaste={(durationMs) => applyThermalPaste(durationMs)}
+            onToggleRamClips={(slotId) => toggleRamClips(slotId)}
+            onSeatRamStick={(slotId) => seatRamStick(slotId)}
+            onRemoveM2Screw={() => removeM2Screw()}
+            onPressM2Flat={() => pressM2Flat()}
+            onFastenM2Screw={() => fastenM2Screw()}
+            onToggleGpuLatch={() => toggleGpuLatch()}
+            onSeatGpuCard={() => seatGpuCard()}
+          />
 
-            <rect
-              x="48"
-              y="54"
-              width="76"
-              height="114"
-              fill="#dfdfdf"
-              stroke="#0c0c0c"
-              strokeWidth="1.5"
-            />
-            <g stroke="#666666" strokeWidth="1.5">
-              <path d="M52 72h68M52 90h68M52 108h68M52 126h68M52 144h68" />
-            </g>
-            <text className="lab" x="86" y="186">
-              Rear I/O
-            </text>
-
-            <rect className="part" x="136" y="54" width="16" height="114" />
-            <text className="lab" x="144" y="186">
-              VRM
-            </text>
-
-            {!pc.cpu ? (
-              <>
-                <DroppableSlot
-                  slotId="CPU"
-                  ariaLabel="CPU socket"
-                  filledPart={null}
-                  hinted={pc.hintSlots.includes('CPU')}
-                  hintTick={pc.hintTick}
-                  onActivate={() => placePcPart('CPU')}
-                >
-                  <rect className="sh" x="168" y="44" width="150" height="134" />
-                  <g fill="#22d3ee" stroke="none" opacity="0.45">
-                    {[68, 86, 104, 122, 140, 158].flatMap((cy) =>
-                      [194, 214, 234, 254, 274, 294].map((cx) => (
-                        <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={2} />
-                      )),
-                    )}
-                  </g>
-                  <polygon points="178,168 190,168 178,156" fill="#22d3ee" />
-                </DroppableSlot>
-                <StepBadge cx={188} cy={64} num={1} done={false} />
-                <text className="lab" x="243" y="198">
-                  CPU socket
-                </text>
-              </>
-            ) : !pc.cooler ? (
-              <>
-                <DroppableSlot
-                  slotId="COOLER"
-                  ariaLabel="CPU cooler mount"
-                  filledPart={null}
-                  hinted={pc.hintSlots.includes('COOLER')}
-                  hintTick={pc.hintTick}
-                  onActivate={() => placePcPart('COOLER')}
-                >
-                  <rect className="sh" x="168" y="44" width="150" height="134" />
-                  <rect
-                    x="193"
-                    y="61"
-                    width="100"
-                    height="100"
-                    fill="#38bdf8"
-                    stroke="#0b1020"
-                    strokeWidth="2"
-                  />
-                  <rect
-                    x="208"
-                    y="76"
-                    width="70"
-                    height="70"
-                    fill="#cbd5e1"
-                    stroke="#0b1020"
-                    strokeWidth="1.5"
-                  />
-                </DroppableSlot>
-                <StepBadge cx={188} cy={64} num={2} done={false} />
-                <text className="lab" x="243" y="198">
-                  Mount CPU cooler
-                </text>
-              </>
-            ) : (
-              <>
-                <rect
-                  x="168"
-                  y="44"
-                  width="150"
-                  height="134"
-                  fill="#f3f3f3"
-                  stroke="#0c0c0c"
-                  strokeWidth="1.5"
-                />
-                <g transform="translate(243 111)">
-                  <circle r="48" fill="#ffffff" stroke="var(--dark-card)" strokeWidth="1.5" />
-                  <g fill="var(--cyan)" stroke="var(--dark-card)" strokeWidth="1.2">
-                    <path d="M0 0C-8-24 8-40 22-34 22-14 12-4 0 0z" />
-                    <path d="M0 0C24-8 40 8 34 22 14 22 4 12 0 0z" />
-                    <path d="M0 0C8 24-8 40-22 34-22 14-12 4 0 0z" />
-                    <path d="M0 0C-24 8-40-8-34-22-14-22-4-12 0 0z" />
-                  </g>
-                  <circle r="10" fill="var(--dark-card)" />
-                </g>
-                <StepBadge cx={188} cy={64} num={2} done />
-                <text className="lab" x="243" y="198">
-                  CPU + cooler
-                </text>
-              </>
-            )}
-
-            <DroppableSlot
-              slotId="A1"
-              ariaLabel="RAM slot A1"
-              filledPart={pc.ram.A1 ? 'ram' : null}
-              hinted={pc.hintSlots.includes('A1')}
-              hintTick={pc.hintTick}
-              onActivate={() => placePcPart('A1')}
-            >
-              <rect className="sh" x="344" y="44" width="22" height="134" />
-            </DroppableSlot>
-            <DroppableSlot
-              slotId="A2"
-              ariaLabel="RAM slot A2"
-              filledPart={pc.ram.A2 ? 'ram' : null}
-              hinted={pc.hintSlots.includes('A2')}
-              hintTick={pc.hintTick}
-              onActivate={() => placePcPart('A2')}
-            >
-              <rect className="sh" x="376" y="44" width="22" height="134" />
-            </DroppableSlot>
-            <DroppableSlot
-              slotId="B1"
-              ariaLabel="RAM slot B1"
-              filledPart={pc.ram.B1 ? 'ram' : null}
-              hinted={pc.hintSlots.includes('B1')}
-              hintTick={pc.hintTick}
-              onActivate={() => placePcPart('B1')}
-            >
-              <rect className="sh" x="408" y="44" width="22" height="134" />
-            </DroppableSlot>
-            <DroppableSlot
-              slotId="B2"
-              ariaLabel="RAM slot B2"
-              filledPart={pc.ram.B2 ? 'ram' : null}
-              hinted={pc.hintSlots.includes('B2')}
-              hintTick={pc.hintTick}
-              onActivate={() => placePcPart('B2')}
-            >
-              <rect className="sh" x="440" y="44" width="22" height="134" />
-            </DroppableSlot>
-
-            <text className="lab" x="355" y="194">
-              A1
-            </text>
-            <text className="lab" x="387" y="194">
-              A2
-            </text>
-            <text className="lab" x="419" y="194">
-              B1
-            </text>
-            <text className="lab" x="451" y="194">
-              B2
-            </text>
-            <text className="lab" x="403" y="214">
-              RAM slots (DIMM)
-            </text>
-            <StepBadge cx={387} cy={28} num={3} done={ramCount >= 2} />
-
-            <DroppableSlot
-              slotId="PWR"
-              ariaLabel="24-pin power connector"
-              filledPart={pc.psu ? 'psu' : null}
-              hinted={pc.hintSlots.includes('PWR')}
-              hintTick={pc.hintTick}
-              onActivate={() => placePcPart('PWR')}
-            >
-              <rect className="sh" x="500" y="56" width="92" height="106" />
-              <g fill="#f4f7ef" stroke="none" opacity="0.65">
-                {[76, 96, 116, 136].flatMap((cy) =>
-                  [520, 538, 556, 574].map((cx) => (
-                    <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={3} />
-                  )),
-                )}
-              </g>
-            </DroppableSlot>
-            <text className="lab" x="546" y="182">
-              24-pin power
-            </text>
-            <StepBadge cx={500} cy={54} num={6} done={pc.psu} />
-
-            <DroppableSlot
-              slotId="M2"
-              ariaLabel="M.2 SSD slot"
-              filledPart={pc.m2 ? 'm2' : null}
-              hinted={pc.hintSlots.includes('M2')}
-              hintTick={pc.hintTick}
-              onActivate={() => placePcPart('M2')}
-            >
-              <rect className="sh" x="130" y="254" width="210" height="24" />
-              <circle cx="142" cy="266" r="4" fill="var(--cyan)" />
-            </DroppableSlot>
-            <StepBadge cx={240} cy={266} num={4} done={pc.m2} />
-            <text className="lab" x="185" y="298">
-              M.2 slot (SSD)
-            </text>
-
-            <rect className="part" x="424" y="246" width="104" height="88" />
-            <g stroke="#555555" strokeWidth="2">
-              <path d="M436 254v72M448 254v72M460 254v72M472 254v72M484 254v72M496 254v72M508 254v72M520 254v72" />
-            </g>
-            <text className="lab" x="476" y="354">
-              Chipset
-            </text>
-
-            <DroppableSlot
-              slotId="PCIE"
-              ariaLabel="PCIe x16 graphics card slot"
-              filledPart={pc.gpu ? 'gpu' : null}
-              hinted={pc.hintSlots.includes('PCIE')}
-              hintTick={pc.hintTick}
-              onActivate={() => placePcPart('PCIE')}
-            >
-              <rect className="sh" x="48" y="336" width="320" height="22" />
-            </DroppableSlot>
-            <StepBadge cx={208} cy={347} num={5} done={pc.gpu} />
-            <text className="lab" x="115" y="378">
-              PCIe x16 (graphics card)
-            </text>
-
-            <circle cx="268" cy="396" r="15" fill="#dfdfdf" stroke="#0c0c0c" strokeWidth="1.5" />
-            <text className="lab" x="332" y="401">
-              CMOS battery
-            </text>
-
-            <rect className="part" x="424" y="374" width="36" height="14" />
-            <rect className="part" x="468" y="374" width="36" height="14" />
-            <text className="lab" x="444" y="408">
-              SATA
-            </text>
-          </svg>
           {allInstalled && (
             <div
               role="status"
@@ -533,27 +327,63 @@ export function PcBuildLab() {
             <ol className="grid grid-cols-2 gap-x-2 gap-y-1.5 mt-2">
               {steps.map((step, idx) => {
                 const isCur = idx === firstUndoneIdx;
+                const subSteps =
+                  step.id === 'cpu'
+                    ? cpuSubSteps
+                    : step.id === 'cooler'
+                      ? coolerSubSteps
+                      : step.id === 'ram'
+                        ? ramSubSteps
+                        : step.id === 'm2'
+                          ? m2SubSteps
+                          : step.id === 'gpu'
+                            ? gpuSubSteps
+                            : null;
                 return (
                   <li
-                    key={step.label}
-                    className={`flex items-center gap-2 font-semibold text-[11px] ${step.done || isCur ? 'text-ink' : 'text-muted'
+                    key={step.id}
+                    className={`flex flex-col gap-1 font-semibold text-[11px] ${step.done || isCur ? 'text-ink' : 'text-muted'
                       }`}
                   >
-                    <span
-                      className={`grid place-items-center w-5 h-5 border font-bold text-[10px] font-mono flex-none ${step.done
-                          ? 'bg-green border-green text-green-ink'
-                          : isCur
-                            ? 'bg-cyan border-cyan text-cyan-ink'
-                            : 'bg-panel2 border-line text-muted'
-                        }`}
-                    >
-                      {step.done ? (
-                        <Icon name="check" className="w-3 h-3" strokeWidth={3} />
-                      ) : (
-                        idx + 1
-                      )}
-                    </span>
-                    <span className="truncate">{step.label}</span>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`grid place-items-center w-5 h-5 border font-bold text-[10px] font-mono flex-none ${step.done
+                            ? 'bg-green border-green text-green-ink'
+                            : isCur
+                              ? 'bg-cyan border-cyan text-cyan-ink'
+                              : 'bg-panel2 border-line text-muted'
+                          }`}
+                      >
+                        {step.done ? (
+                          <Icon name="check" className="w-3 h-3" strokeWidth={3} />
+                        ) : (
+                          idx + 1
+                        )}
+                      </span>
+                      <span className="truncate">{step.label}</span>
+                    </div>
+                    {subSteps && (
+                      <ul
+                        aria-label={`${step.label} sub-steps`}
+                        className="pl-7 grid gap-0.5 text-[10px] font-mono"
+                      >
+                        {subSteps.map((sub) => (
+                          <li
+                            key={sub.id}
+                            className={`flex items-center gap-1.5 ${sub.done ? 'text-green' : 'text-muted'
+                              }`}
+                          >
+                            <span aria-hidden="true">{sub.done ? '✓' : '○'}</span>
+                            <span>{sub.label}</span>
+                          </li>
+                        ))}
+                        {step.id === 'gpu' && pc.gpu && !pc.gpuState.bracketSecured && (
+                          <li className="text-muted text-[9.5px]">
+                            Bracket secures in Case stage
+                          </li>
+                        )}
+                      </ul>
+                    )}
                   </li>
                 );
               })}
@@ -567,56 +397,129 @@ export function PcBuildLab() {
             {pc.message}
           </p>
 
+          {pc.buildWarnings.length > 0 && (
+            <div
+              role="note"
+              aria-label="Build warnings"
+              className="px-3 py-2 border border-amber-400/60 bg-amber-500/10 text-[11px] text-ink flex flex-col gap-0.5"
+            >
+              {pc.buildWarnings.map((warning) => (
+                <span key={warning} className="font-semibold">
+                  Warning: {warning}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {!pc.cpu ? (
+            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-panel border border-line text-[11px]">
+              <span className="font-mono text-muted">
+                CPU angle:{' '}
+                <strong className={cpuAligned ? 'text-green' : 'text-ink'}>
+                  {pc.cpuRotation}° {cpuAligned ? '(aligned)' : '(rotate to 0°)'}
+                </strong>
+              </span>
+              <button
+                type="button"
+                disabled={labTimedOut || cpuSeatedOrLocked}
+                onClick={rotateCpu}
+                className="min-h-7 px-2.5 border border-line bg-panel2 text-ink font-bold text-[10.5px] uppercase tracking-[0.05em] cursor-pointer hover:border-ink disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                Rotate CPU 90° (R)
+              </button>
+            </div>
+          ) : !pc.cooler ? (
+            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-panel border border-line text-[11px]">
+              <span className="font-mono text-muted">
+                Thermal paste:{' '}
+                <strong className={pc.thermalPaste === 'good' ? 'text-green' : 'text-ink'}>
+                  {pc.thermalPaste}
+                </strong>
+              </span>
+              {pc.thermalPaste !== 'none' && (
+                <button
+                  type="button"
+                  disabled={labTimedOut}
+                  onClick={() => wipeThermalPaste()}
+                  className="min-h-7 px-2.5 border border-line bg-panel2 text-ink font-bold text-[10.5px] uppercase tracking-[0.05em] cursor-pointer hover:border-ink disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  Wipe paste
+                </button>
+              )}
+            </div>
+          ) : null}
+
           <div role="group" aria-label="Parts tray" className="grid grid-cols-2 gap-1.5">
-            <DraggablePartButton
-              partId="cpu"
-              swatch="#38bdf8"
-              label={pc.cpu ? 'CPU installed' : 'CPU'}
-              selected={pc.selectedPart === 'cpu'}
-              disabled={pc.cpu || labTimedOut}
-              onSelect={() => selectPcPart('cpu')}
-            />
-            <DraggablePartButton
-              partId="cooler"
-              swatch="#cbd5e1"
-              label={pc.cooler ? 'Cooler installed' : 'CPU cooler'}
-              selected={pc.selectedPart === 'cooler'}
-              disabled={pc.cooler || labTimedOut}
-              onSelect={() => selectPcPart('cooler')}
-            />
-            <DraggablePartButton
-              partId="ram"
-              swatch="#129954"
-              label={ramLeft > 0 ? `RAM stick ${ramLeft}x` : 'RAM installed'}
-              selected={pc.selectedPart === 'ram'}
-              disabled={ramLeft <= 0 || labTimedOut}
-              onSelect={() => selectPcPart('ram')}
-            />
-            <DraggablePartButton
-              partId="m2"
-              swatch="#e5e5e5"
-              label={pc.m2 ? 'M.2 installed' : 'M.2 SSD'}
-              selected={pc.selectedPart === 'm2'}
-              disabled={pc.m2 || labTimedOut}
-              onSelect={() => selectPcPart('m2')}
-            />
-            <DraggablePartButton
-              partId="gpu"
-              swatch="#9e9e9e"
-              label={pc.gpu ? 'GPU installed' : 'Graphics card'}
-              selected={pc.selectedPart === 'gpu'}
-              disabled={pc.gpu || labTimedOut}
-              onSelect={() => selectPcPart('gpu')}
-            />
-            <DraggablePartButton
-              partId="psu"
-              swatch="#22d3ee"
-              label={pc.psu ? 'Power installed' : 'Power supply'}
-              selected={pc.selectedPart === 'psu'}
-              disabled={pc.psu || labTimedOut}
-              onSelect={() => selectPcPart('psu')}
-            />
+            {trayComponents.map((part) => {
+              let label = part.name;
+              let partDisabled = labTimedOut;
+
+              if (part.type === 'cpu') {
+                const isInstalledCpu =
+                  cpuSeatedOrLocked && pc.installedCpuId === part.id;
+                label = isInstalledCpu ? part.installedLabel : part.name;
+                partDisabled = labTimedOut || cpuSeatedOrLocked;
+              } else if (part.type === 'paste') {
+                label = pc.thermalPaste !== 'none' ? part.installedLabel : part.name;
+                partDisabled = labTimedOut || pc.cooler;
+              } else if (part.type === 'cooler') {
+                label = !part.isDecoy && pc.cooler ? part.installedLabel : part.name;
+                partDisabled = labTimedOut || pc.cooler;
+              } else if (part.type === 'ram') {
+                if (part.isDecoy) {
+                  label = `${part.name} ${Math.max(0, ramLeft)}x`;
+                } else {
+                  label = ramLeft > 0 ? `${part.name} ${ramLeft}x` : part.installedLabel;
+                }
+                partDisabled = labTimedOut || ramLeft <= 0;
+              } else if (part.type === 'm2') {
+                label = !part.isDecoy && pc.m2 ? part.installedLabel : part.name;
+                partDisabled = labTimedOut || m2Inserted;
+              } else if (part.type === 'gpu') {
+                label = !part.isDecoy && pc.gpu ? part.installedLabel : part.name;
+                partDisabled = labTimedOut || gpuInserted;
+              } else if (part.type === 'psu') {
+                label = pc.psu ? part.installedLabel : part.name;
+                partDisabled = labTimedOut || pc.psu;
+              }
+
+              return (
+                <DraggablePartButton
+                  key={part.id}
+                  part={part}
+                  label={label}
+                  selected={pc.selectedPart === part.id}
+                  disabled={partDisabled}
+                  cpuRotation={part.type === 'cpu' ? pc.cpuRotation : undefined}
+                  onSelect={() => selectPcPart(part.id)}
+                  onRotateCpu={part.type === 'cpu' ? rotateCpu : undefined}
+                />
+              );
+            })}
           </div>
+
+          <section
+            aria-label="Loose screws"
+            className="flex items-center justify-between gap-2 flex-wrap px-2.5 py-2 border border-line bg-panel text-[11px]"
+          >
+            <span className="font-mono font-bold uppercase tracking-[0.05em] text-muted text-[10px]">
+              Loose screws
+            </span>
+            {screwComponent && pc.m2State.screwLocation === 'tray' ? (
+              <div className="min-w-[160px]">
+                <DraggablePartButton
+                  part={screwComponent}
+                  label={screwComponent.name}
+                  selected={pc.selectedPart === screwComponent.id}
+                  disabled={labTimedOut}
+                  buttonClassName="min-h-11"
+                  onSelect={() => selectPcPart(screwComponent.id)}
+                />
+              </div>
+            ) : (
+              <span className="text-[11px] text-muted">No loose screws</span>
+            )}
+          </section>
 
           <div className="grid grid-cols-[auto_1fr] gap-2">
             <button
@@ -644,11 +547,34 @@ export function PcBuildLab() {
       <DragOverlay dropAnimation={null}>
         {draggingMeta ? (
           <div className="flex items-center gap-2.5 min-h-11 px-3.5 border-2 border-cyan bg-panel text-ink font-bold text-xs shadow-xl">
-            <i
-              className="w-[18px] h-3 flex-none border border-ink/50"
-              style={{ background: draggingMeta.swatch }}
-            />
-            <span>{draggingMeta.label}</span>
+            {draggingMeta.type === 'cpu' ? (
+              <svg
+                width="30"
+                height="30"
+                viewBox="0 0 36 36"
+                onClick={rotateCpu}
+                aria-hidden="true"
+              >
+                <CpuChipSvg
+                  id={`overlay-chip-${draggingMeta.id}`}
+                  x={3}
+                  y={3}
+                  size={30}
+                  socket={draggingMeta.socket ?? 'AM5'}
+                  rotation={pc.cpuRotation}
+                />
+              </svg>
+            ) : (
+              <i
+                className="w-[18px] h-3 flex-none border border-ink/50"
+                style={{ background: draggingMeta.swatch }}
+              />
+            )}
+            <span>
+              {draggingMeta.type === 'cpu'
+                ? `${draggingMeta.name} · ${pc.cpuRotation}°`
+                : draggingMeta.name}
+            </span>
           </div>
         ) : null}
       </DragOverlay>
