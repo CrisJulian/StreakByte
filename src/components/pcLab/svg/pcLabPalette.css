@@ -1,0 +1,65 @@
+/* Shared CSS custom properties for PC Build Lab hardware art & overlays. */
+:root {
+  /* =========================================================================
+     ART — Fixed non-state hardware tokens (no cyan, emerald, amber, or red)
+     ========================================================================= */
+  --pc-art-ink: #0b1020;
+  --pc-art-pcb: #14533c;
+  --pc-art-silver: #cbd5e1;
+  --pc-art-gunmetal: #475569;
+  --pc-art-brass: #b59449;
+  --pc-art-case-mid: #334155;
+  --pc-art-case-rim: #64748b;
+  --pc-art-ram-body: #a8aaad;
+  --pc-art-ram-highlight: #e2e4e8;
+  --pc-art-ram-groove: #7c7e82;
+  --pc-art-gpu-shroud: #1b2230;
+  --pc-art-gpu-fan: #0e131d;
+  --pc-art-gpu-fin: #526075;
+  --pc-art-m2-pcb: #151714;
+  --pc-art-m2-label: #302f32;
+
+  /* Direction A (Flat Technical Blueprint) — Extended Neutral Hardware Palette */
+  --pc-ink: var(--pc-art-ink);
+  --pc-metal-bright: #e2e8f0;
+  --pc-metal-base: var(--pc-art-silver);
+  --pc-metal-mid: #94a3b8;
+  --pc-metal-dark: var(--pc-art-case-rim);
+  --pc-slate-light: var(--pc-art-gunmetal);
+  --pc-slate-base: var(--pc-art-case-mid);
+  --pc-slate-dark: #1e293b;
+  --pc-cavity: #0f172a;
+  --pc-key-mark: #f8fafc;
+
+  /* Code-drawn state tint tokens (kept separate from hardware art) */
+  --pc-state-active: #22d3ee;
+  --pc-state-ok: #34d399;
+  --pc-state-warn: #f59e0b;
+  --pc-state-error: #ef4444;
+
+  /* CPU chips (mapped cleanly onto neutral palette tokens) */
+  --pc-cpu-am5-substrate: var(--pc-slate-base);
+  --pc-cpu-am5-ihs: var(--pc-metal-base);
+  --pc-cpu-am5-accent: var(--pc-key-mark);
+  --pc-cpu-decoy-substrate: var(--pc-slate-dark);
+  --pc-cpu-decoy-ihs: var(--pc-metal-mid);
+  --pc-cpu-decoy-accent: var(--pc-key-mark);
+
+  /* CPU Cooler (preserved) */
+  --pc-cooler-frame-fill: #f3f3f3;
+  --pc-cooler-frame-stroke: var(--pc-ink);
+  --pc-cooler-shroud-fill: #ffffff;
+  --pc-cooler-blade-fill: var(--pc-state-active);
+  --pc-cooler-hub-fill: var(--pc-ink);
+
+  /* Overlay UI & cues (high-contrast dark halo keeps board labels sharp in dark & light themes) */
+  --pc-label-fill: #f8fafc;
+  --pc-label-halo: #0b1020;
+  --pc-cue-bg: var(--pc-ink);
+  --pc-cue-cyan: var(--pc-state-active);
+  --pc-cue-amber: var(--pc-state-warn);
+  --pc-cue-amber-text: #fde68a;
+  --pc-ring-track: var(--pc-slate-base);
+  --pc-led-label: var(--pc-metal-mid);
+  --pc-led-fault-label: #fca5a5;
+}

@@ -68,16 +68,46 @@ import {
   placePart,
   pressM2Flat,
   removeM2Screw,
+  returnToBoardStage,
   rotateCpuPart,
   seatGpuCard,
   seatRamStick,
   selectPart,
+  setBuildMode,
+  swapCooler,
+  swapGpu,
   toggleCpuLever,
   toggleGpuLatch,
   toggleRamClips,
   TOTAL_PC_PARTS,
+  TOTAL_PC_STEPS,
   wipeThermalPaste,
+  enterCaseStage,
 } from '../domain/rules/pcBuild';
+import {
+  fastenBoardScrew as fastenBoardScrewRule,
+  fastenGpuBracketScrew as fastenGpuBracketScrewRule,
+  fastenPsuScrew as fastenPsuScrewRule,
+  installIoShield as installIoShieldRule,
+  lowerBoard as lowerBoardRule,
+  placeBoardScrew as placeBoardScrewRule,
+  placeCasePart as placeCasePartRule,
+  placeCasePsu as placeCasePsuRule,
+  placeGpuBracketScrew as placeGpuBracketScrewRule,
+  placePsuScrew as placePsuScrewRule,
+  selectCase as selectCaseRule,
+  swapCasePsu as swapCasePsuRule,
+} from '../domain/rules/caseStage';
+import {
+  connectCableHeader as connectCableHeaderRule,
+  connectCablePsu as connectCablePsuRule,
+  unplugCable as unplugCableRule,
+} from '../domain/rules/cableConnections';
+import {
+  applyBootFix as applyBootFixRule,
+  runPowerOn as runPowerOnRule,
+  unmountBoardForFailedPost as unmountBoardRule,
+} from '../domain/rules/bootSequence';
 import {
   claimDailyQuest as claimDailyQuestRule,
   createDailyActivity,
@@ -159,7 +189,11 @@ function resolveLabNextMission(
 }
 import type {
   AchievementFilter,
+  CableHeaderId,
+  CableId,
   CableType,
+  CaseId,
+  CaseSlotId,
   ChatState,
   CompletionSummary,
   LabId,
@@ -168,9 +202,11 @@ import type {
   NetDeviceId,
   NetLinkId,
   NetworkLabState,
+  PcBuildMode,
   PcBuildState,
   PcComponentId,
   PcSlotId,
+  PsuPortId,
   RamSlotId,
   PracticeFilter,
   ProfileSettings,
@@ -496,6 +532,29 @@ export interface StreakByteStore {
   fastenM2Screw: () => boolean;
   toggleGpuLatch: () => boolean;
   seatGpuCard: () => boolean;
+  setPcBuildMode: (mode: PcBuildMode) => boolean;
+  enterPcCaseStage: () => boolean;
+  returnToPcBoardStage: () => boolean;
+  swapPcCooler: () => boolean;
+  swapPcGpu: () => boolean;
+  placePcCasePart: (slotId: CaseSlotId, draggedPart?: PcComponentId) => boolean;
+  selectPcCase: (caseId: CaseId) => boolean;
+  installCaseIoShield: () => boolean;
+  lowerBoardIntoCase: () => boolean;
+  placeBoardScrew: (screwId?: string) => boolean;
+  fastenBoardScrew: (screwId?: string) => boolean;
+  placeCasePsu: (psuId: PcComponentId) => boolean;
+  placePsuScrew: (screwId?: string) => boolean;
+  fastenPsuScrew: (screwId?: string) => boolean;
+  placeGpuBracketScrew: (screwId?: string) => boolean;
+  fastenGpuBracketScrew: (screwId?: string) => boolean;
+  connectCablePsu: (cableId: CableId, portId?: PsuPortId) => boolean;
+  connectCableHeader: (cableId: CableId, headerId: CableHeaderId) => boolean;
+  unplugCable: (cableId: CableId) => boolean;
+  swapCasePsu: () => boolean;
+  unmountBoardAfterFailedPost: () => boolean;
+  powerOnPc: () => boolean;
+  applyBootFix: () => boolean;
   triggerPcHint: () => void;
   completePcBuild: () => void;
 
@@ -1662,6 +1721,252 @@ export const useStreakByteStore = create<StreakByteStore>()(
         return placed;
       },
 
+      setPcBuildMode: (mode) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = setBuildMode(get().pc, mode);
+        set({ pc: state });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      enterPcCaseStage: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = enterCaseStage(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      returnToPcBoardStage: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = returnToBoardStage(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      swapPcCooler: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = swapCooler(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      swapPcGpu: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = swapGpu(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      placePcCasePart: (slotId, draggedPart) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = placeCasePartRule(get().pc, slotId, draggedPart);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      selectPcCase: (caseId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = selectCaseRule(get().pc, caseId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      installCaseIoShield: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = installIoShieldRule(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      lowerBoardIntoCase: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = lowerBoardRule(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      placeBoardScrew: (screwId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = placeBoardScrewRule(get().pc, screwId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      fastenBoardScrew: (screwId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = fastenBoardScrewRule(get().pc, screwId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      placeCasePsu: (psuId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = placeCasePsuRule(get().pc, psuId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      placePsuScrew: (screwId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = placePsuScrewRule(get().pc, screwId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      fastenPsuScrew: (screwId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = fastenPsuScrewRule(get().pc, screwId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      placeGpuBracketScrew: (screwId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = placeGpuBracketScrewRule(get().pc, screwId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      fastenGpuBracketScrew: (screwId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = fastenGpuBracketScrewRule(get().pc, screwId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      connectCablePsu: (cableId, portId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = connectCablePsuRule(get().pc, cableId, portId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      connectCableHeader: (cableId, headerId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = connectCableHeaderRule(get().pc, cableId, headerId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      unplugCable: (cableId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = unplugCableRule(get().pc, cableId);
+        set({ pc: state });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      swapCasePsu: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = swapCasePsuRule(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      unmountBoardAfterFailedPost: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = unmountBoardRule(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      powerOnPc: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = runPowerOnRule(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'postBeep' : 'error', {
+          enabled: get().profileSettings.soundEffects,
+        });
+        return placed;
+      },
+
+      applyBootFix: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = applyBootFixRule(get().pc);
+        set({ pc: state });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
       triggerPcHint: () => {
         const current = get();
         if (
@@ -1686,13 +1991,13 @@ export const useStreakByteStore = create<StreakByteStore>()(
         if (!isPcBuildComplete(current.pc)) {
           const installed = installedPcPartsCount(current.pc);
           const missing = missingPcParts(current.pc);
-          const message = `Build incomplete (${installed}/${TOTAL_PC_PARTS} parts installed). Still missing: ${missing.join(', ')}.`;
+          const message = `Build incomplete (${installed}/${TOTAL_PC_STEPS} steps completed). Still missing: ${missing.join(', ')}.`;
           set({
             pc: { ...current.pc, bad: current.pc.bad + 1, message },
             lastMistake: buildLabMistake('pc', message),
           });
           playSfx('error', { enabled: current.profileSettings.soundEffects });
-          get().showToast(`Install all ${TOTAL_PC_PARTS} parts first (${installed}/${TOTAL_PC_PARTS}).`);
+          get().showToast(`Complete all ${TOTAL_PC_STEPS} steps first (${installed}/${TOTAL_PC_PARTS}).`);
           return;
         }
         const today = localDayString();

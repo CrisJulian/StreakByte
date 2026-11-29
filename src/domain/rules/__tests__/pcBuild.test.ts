@@ -1,8 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import type { PcBuildState, RamSlotId } from '../../../types/streakbyte';
+import { runPowerOn } from '../bootSequence';
+import { connectCableHeader, connectCablePsu } from '../cableConnections';
+import {
+  fastenBoardScrew,
+  fastenGpuBracketScrew,
+  fastenPsuScrew,
+  installIoShield,
+  lowerBoard,
+  placeBoardScrew,
+  placeCasePsu,
+  placeGpuBracketScrew,
+  placePsuScrew,
+  selectCase,
+} from '../caseStage';
 import {
   applyThermalPaste,
   createInitialPcState,
+  enterCaseStage,
   fastenM2Screw,
   hasNextPcHint,
   installedPcPartsCount,
@@ -60,6 +75,28 @@ function installGpuCard(startState: PcBuildState): PcBuildState {
   return seatGpuCard(s).state;
 }
 
+function completeCaseStage(startState: PcBuildState): PcBuildState {
+  let s = enterCaseStage(startState).state;
+  s = selectCase(s, 'case_atx_mid').state;
+  s = installIoShield(s).state;
+  s = lowerBoard(s).state;
+  for (let i = 0; i < 4; i += 1) {
+    s = fastenBoardScrew(placeBoardScrew(s).state).state;
+  }
+  s = placeCasePsu(s, 'psu').state;
+  for (let i = 0; i < 2; i += 1) {
+    s = fastenPsuScrew(placePsuScrew(s).state).state;
+  }
+  s = fastenGpuBracketScrew(placeGpuBracketScrew(s).state).state;
+  s = connectCablePsu(s, 'cable_atx_24', 'PSU_24PIN').state;
+  s = connectCableHeader(s, 'cable_atx_24', 'HEADER_24PIN').state;
+  s = connectCablePsu(s, 'cable_eps_8', 'PSU_EPS').state;
+  s = connectCableHeader(s, 'cable_eps_8', 'HEADER_EPS').state;
+  s = connectCablePsu(s, 'cable_pcie_8', 'PSU_PCIE').state;
+  s = connectCableHeader(s, 'cable_pcie_8', 'HEADER_PCIE').state;
+  return runPowerOn(s).state;
+}
+
 describe('pcBuild rules', () => {
   it('rejects a part in the wrong slot and counts a mistake', () => {
     const { state, placed } = placePart(
@@ -79,10 +116,18 @@ describe('pcBuild rules', () => {
   });
 
   it('uses the selected part when none is dragged', () => {
-    const selected = selectPart(createInitialPcState({ initialCpuRotation: 90 }), 'psu');
-    const { state, placed } = placePart(selected, 'PWR');
+    const lifted = toggleCpuLever(createInitialPcState({ initialCpuRotation: 90 })).state;
+    const locked = toggleCpuLever(
+      placePart(
+        rotateCpuPart(rotateCpuPart(rotateCpuPart(lifted))),
+        'CPU',
+        'cpu_am5',
+      ).state,
+    ).state;
+    const selected = selectPart(applyThermalPaste(locked, 600).state, 'cooler');
+    const { state, placed } = placePart(selected, 'COOLER');
     expect(placed).toBe(true);
-    expect(state.psu).toBe(true);
+    expect(state.cooler).toBe(true);
     expect(state.selectedPart).toBeNull();
   });
 
@@ -239,9 +284,9 @@ describe('pcBuild rules', () => {
     s = installRamStick(s, 'B1');
     s = installM2Ssd(s);
     s = installGpuCard(s);
-    s = placePart(s, 'PWR', 'psu').state;
+    s = completeCaseStage(s);
     expect(scorePcBuild(s)).toEqual({
-      accuracyPct: 88,
+      accuracyPct: 92,
       missedDualChannel: true,
       usedRamSlots: 'A1 and B1',
     });
@@ -252,7 +297,7 @@ describe('pcBuild rules', () => {
     d = installRamStick(d, 'B2');
     d = installM2Ssd(d);
     d = installGpuCard(d);
-    d = placePart(d, 'PWR', 'psu').state;
+    d = completeCaseStage(d);
     expect(scorePcBuild(d).accuracyPct).toBe(100);
   });
 
@@ -277,7 +322,13 @@ describe('pcBuild rules', () => {
       '2 RAM sticks',
       'M.2 SSD',
       'Graphics card',
+      'PC case',
+      'Rear I/O shield',
+      'Board screws',
       'Power supply',
+      'GPU bracket screw',
+      'Power cables',
+      'Power on',
     ]);
     expect(scorePcBuild(empty).accuracyPct).toBe(0);
 
@@ -287,7 +338,7 @@ describe('pcBuild rules', () => {
     full = installRamStick(full, 'B2');
     full = installM2Ssd(full);
     full = installGpuCard(full);
-    full = placePart(full, 'PWR', 'psu').state;
+    full = completeCaseStage(full);
     expect(installedPcPartsCount(full)).toBe(TOTAL_PC_PARTS);
     expect(isPcBuildComplete(full)).toBe(true);
     expect(missingPcParts(full)).toEqual([]);

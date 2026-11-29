@@ -1,0 +1,23 @@
+{
+  "ambientTempC": 24,
+  "baseCpuIdleOffsetC": 14,
+  "tdpTempFactor": 0.08,
+  "pasteTempBonusC": {
+    "good": 0,
+    "too_much": 4,
+    "too_little": 32,
+    "none": 48
+  },
+  "throttleTempC": 75,
+  "healthBaseScore": 100,
+  "healthPenalties": {
+    "singleChannelRam": 8,
+    "unsecuredM2": 6,
+    "missingIoShield": 4,
+    "pasteTooLittle": 18,
+    "pasteNone": 28,
+    "pasteTooMuch": 5,
+    "halfConnectedCable": 6
+  },
+  "stageDelayMs": 280
+}

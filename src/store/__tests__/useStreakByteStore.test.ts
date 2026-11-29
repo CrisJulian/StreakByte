@@ -67,6 +67,32 @@ function installGpuInStore() {
   store.seatGpuCard();
 }
 
+function installCaseStageInStore() {
+  const store = useStreakByteStore.getState();
+  store.enterPcCaseStage();
+  store.selectPcCase('case_atx_mid');
+  store.installCaseIoShield();
+  store.lowerBoardIntoCase();
+  for (let i = 0; i < 4; i += 1) {
+    store.placeBoardScrew();
+    store.fastenBoardScrew();
+  }
+  store.placeCasePsu('psu');
+  for (let i = 0; i < 2; i += 1) {
+    store.placePsuScrew();
+    store.fastenPsuScrew();
+  }
+  store.placeGpuBracketScrew();
+  store.fastenGpuBracketScrew();
+  store.connectCablePsu('cable_atx_24', 'PSU_24PIN');
+  store.connectCableHeader('cable_atx_24', 'HEADER_24PIN');
+  store.connectCablePsu('cable_eps_8', 'PSU_EPS');
+  store.connectCableHeader('cable_eps_8', 'HEADER_EPS');
+  store.connectCablePsu('cable_pcie_8', 'PSU_PCIE');
+  store.connectCableHeader('cable_pcie_8', 'HEADER_PCIE');
+  store.powerOnPc();
+}
+
 describe('useStreakByteStore', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -105,26 +131,25 @@ describe('useStreakByteStore', () => {
     );
     installM2InStore();
     installGpuInStore();
-    store.placePcPart('PWR', 'psu');
+    installCaseStageInStore();
 
     useStreakByteStore.getState().completePcBuild();
 
     const state = useStreakByteStore.getState();
     expect(state.view).toBe('complete');
     expect(state.completion?.title).toBe('Nice build, Learner!');
-    expect(state.completion?.accuracy).toBe('88%'); // 7 / (7 + 0 + 1 dual penalty)
+    expect(state.completion?.accuracy).toBe('92%'); // 12 / (12 + 0 + 1 dual penalty)
     expect(state.completion?.review[0]).toEqual(['Dual-channel RAM', 'You used slots A1 and B1']);
   });
 
   it('awards 100% accuracy when dual-channel A2 and B2 are used with zero errors', () => {
-    const store = useStreakByteStore.getState();
     installCpuInStore();
     installCoolerInStore();
     installRamInStore('A2');
     installRamInStore('B2');
     installM2InStore();
     installGpuInStore();
-    store.placePcPart('PWR', 'psu');
+    installCaseStageInStore();
 
     useStreakByteStore.getState().completePcBuild();
 
@@ -617,14 +642,13 @@ describe('quiz flow in the store', () => {
     for (const key of ['hw-1', 'hw-2', 'hw-3', 'hw-4', 'hw-5']) {
       useStreakByteStore.getState().recordLessonResult(key, 4, 4);
     }
-    const store = useStreakByteStore.getState();
     installCpuInStore();
     installCoolerInStore();
     installRamInStore('A2');
     installRamInStore('B2');
     installM2InStore();
     installGpuInStore();
-    store.placePcPart('PWR', 'psu');
+    installCaseStageInStore();
     useStreakByteStore.getState().completePcBuild();
 
     const state = useStreakByteStore.getState();
@@ -708,7 +732,17 @@ describe('quiz flow in the store', () => {
         ram: { A2: true, B2: true },
         m2: true,
         gpu: true,
+        gpuState: { ...s.pc.gpuState, status: 'bracket_secured', bracketSecured: true },
         psu: true,
+        cablesStepCompleted: true,
+        bootPassed: true,
+        caseState: {
+          ...s.pc.caseState,
+          selectedCaseId: 'case_atx_mid',
+          ioShieldInstalled: true,
+          boardStatus: 'board_secured',
+          psuStatus: 'psu_secured',
+        },
       },
       net: {
         ...s.net,
@@ -741,13 +775,13 @@ describe('quiz flow in the store', () => {
     expect(useStreakByteStore.getState().view).toBe('lesson');
     expect(useStreakByteStore.getState().labBonusXp).toBe(0);
     expect(useStreakByteStore.getState().pc.bad).toBe(1);
-    expect(useStreakByteStore.getState().pc.message).toContain('0/7 parts installed');
+    expect(useStreakByteStore.getState().pc.message).toContain('0/12 steps completed');
 
     // Partial build also fails
     installCpuInStore();
     useStreakByteStore.getState().completePcBuild();
     expect(useStreakByteStore.getState().view).toBe('lesson');
-    expect(useStreakByteStore.getState().pc.message).toContain('1/7 parts installed');
+    expect(useStreakByteStore.getState().pc.message).toContain('1/12 steps completed');
 
     // Network lab fails if devices/cables/IPs aren't finished yet
     useStreakByteStore.getState().navigate('lesson/network');

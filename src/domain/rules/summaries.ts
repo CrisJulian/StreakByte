@@ -1,7 +1,7 @@
 import { DEFAULT_PASS_MARK } from './lessonProgress';
 import type { CompletionSummary, NetworkLabState, PcBuildState } from '../../types/streakbyte';
 import { scoreNetworkBuild } from './network';
-import { installedPcPartsCount, scorePcBuild, TOTAL_PC_PARTS } from './pcBuild';
+import { installedPcPartsCount, scorePcBuild, TOTAL_PC_STEPS } from './pcBuild';
 
 export interface LabNextMission {
   next: [string, string, string];
@@ -16,21 +16,43 @@ export function summarizePcBuild(
 ): CompletionSummary {
   const { accuracyPct, missedDualChannel, usedRamSlots } = scorePcBuild(pc);
   const installed = installedPcPartsCount(pc);
+  const review: [string, string][] = [
+    [
+      'Dual-channel RAM',
+      missedDualChannel ? `You used slots ${usedRamSlots}` : 'Slots A2 and B2 matched',
+    ],
+    ['DDR4 vs DDR5', 'Not compatible'],
+    ['RAM notch', 'Check the orientation'],
+  ];
+  if (pc.bootResult) {
+    review.push([
+      'POST & thermals',
+      `${pc.bootResult.summaryLines.cpu} · Health ${pc.bootResult.healthScore}/100`,
+    ]);
+  }
+  const seenWarnings = new Set<string>();
+  for (const err of pc.buildErrors) {
+    if (!seenWarnings.has(err)) {
+      seenWarnings.add(err);
+      review.push(['Compatibility issue', err]);
+    }
+  }
+  const combinedWarnings = [...(pc.bootResult?.warnings ?? []), ...pc.buildWarnings];
+  for (const warn of combinedWarnings) {
+    if (!seenWarnings.has(warn)) {
+      seenWarnings.add(warn);
+      review.push(['Build warning', warn]);
+    }
+  }
+
   return {
     title: `Nice build, ${learnerName}!`,
-    subtitle: `You installed ${installed} of ${TOTAL_PC_PARTS} parts and kept your streak alive.`,
+    subtitle: `You completed ${installed} of ${TOTAL_PC_STEPS} build steps and kept your streak alive.`,
     xp: '+120',
     accuracy: `${accuracyPct}%`,
-    partsLabel: 'Parts',
-    partsValue: `${installed} / ${TOTAL_PC_PARTS}`,
-    review: [
-      [
-        'Dual-channel RAM',
-        missedDualChannel ? `You used slots ${usedRamSlots}` : 'Slots A2 and B2 matched',
-      ],
-      ['DDR4 vs DDR5', 'Not compatible'],
-      ['RAM notch', 'Check the orientation'],
-    ],
+    partsLabel: 'Steps',
+    partsValue: `${installed} / ${TOTAL_PC_STEPS}`,
+    review,
     next: nextOverride?.next ?? ['Lesson 4: Storage', 'HDD, SSD and M.2', '6 min · +120 XP'],
     nextRoute: nextOverride?.nextRoute ?? 'learn/hw-4',
   };

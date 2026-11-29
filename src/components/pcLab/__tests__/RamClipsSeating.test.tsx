@@ -33,8 +33,8 @@ describe('RAM clips and press-to-seat rendering', () => {
     expect(a2Clips.bottom).toHaveAttribute('data-angle', '0');
     expect(a2Clips.bottom.style.transform).toBe('rotate(0deg)');
     expect(a2Clips.top.style.transformBox).toBe('view-box');
-    expect(a2Clips.top.style.transformOrigin).toBe('387px 44px');
-    expect(a2Clips.bottom.style.transformOrigin).toBe('387px 178px');
+    expect(a2Clips.top.style.transformOrigin).toBe('485px 50px');
+    expect(a2Clips.bottom.style.transformOrigin).toBe('485px 395px');
 
     // Open A2 clips -> clips rotate open (-38deg / 38deg)
     await user.click(screen.getByRole('button', { name: 'Open RAM slot A2 clips' }));
@@ -69,8 +69,8 @@ describe('RAM clips and press-to-seat rendering', () => {
     expect(a2Clips.bottom).toHaveAttribute('data-angle', '0');
     expect(a2Clips.bottom.style.transform).toBe('rotate(0deg)');
     expect(a2Clips.top.style.transformBox).toBe('view-box');
-    expect(a2Clips.top.style.transformOrigin).toBe('387px 44px');
-    expect(a2Clips.bottom.style.transformOrigin).toBe('387px 178px');
+    expect(a2Clips.top.style.transformOrigin).toBe('485px 50px');
+    expect(a2Clips.bottom.style.transformOrigin).toBe('485px 395px');
     expect(screen.queryByTestId('ram-press-cue-A2')).not.toBeInTheDocument();
     expect(screen.getByText(/dimm_a2 · seated/i)).toBeInTheDocument();
   });

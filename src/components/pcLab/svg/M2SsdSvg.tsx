@@ -1,11 +1,16 @@
+import { useState } from 'react';
 import type { MotherboardSlotData } from '../../../data/pcLabData';
 import type { M2SlotState } from '../../../types/streakbyte';
+
+export const M2_NVME_IMAGE_HREF = '/art/pc-lab/m2-nvme.webp';
+const M2_STICK_H = 52;
+const M2_NAT_W = Number((M2_STICK_H * (453 / 133)).toFixed(2));
+const M2_STICK_W = 259;
 
 interface M2SsdSvgProps {
   id?: string;
   slot: MotherboardSlotData;
   m2State: M2SlotState;
-  holdProgress?: number;
   onPointerDown?: () => void;
   onPointerUp?: () => void;
   onPointerCancel?: () => void;
@@ -16,30 +21,31 @@ export function M2SsdSvg({
   id = 'm2-ssd-stick',
   slot,
   m2State,
-  holdProgress = 0,
   onPointerDown,
   onPointerUp,
   onPointerCancel,
   onPressFlat,
 }: M2SsdSvgProps) {
+  const [imgFailed, setImgFailed] = useState(false);
+
   if (m2State.status === 'screw_installed' || m2State.status === 'screw_removed') {
     return null;
   }
 
   const { x, y } = slot.position;
   const { w, h } = slot.size;
-  const pivot = slot.hotspots.connector?.pivot ?? { x: x + w - 8, y: y + h / 2 };
+  const pivot = slot.hotspots.connector?.pivot ?? { x: x + w - 24, y: y + h / 2 };
   const angledDeg = slot.angledDeg ?? 28;
   const isAngled = m2State.status === 'ssd_angled';
   const isFlat = m2State.status === 'ssd_flat';
   const isSecured = m2State.status === 'secured';
 
   const angle = isAngled ? angledDeg : 0;
-  const cx = x + w / 2;
-  const cy = y + h / 2;
-  const ringR = 11;
-  const circumference = 2 * Math.PI * ringR;
-  const dashOffset = circumference * (1 - Math.min(1, Math.max(0, holdProgress)));
+  const imgX = Number((pivot.x + 2 - M2_STICK_W).toFixed(2));
+  const imgY = Number((pivot.y - M2_STICK_H / 2).toFixed(2));
+  const rightImgX = Number((imgX + M2_STICK_W - M2_NAT_W).toFixed(2));
+  const leftClipId = `${id}-clip-left`;
+  const rightClipId = `${id}-clip-right`;
 
   return (
     <g
@@ -66,81 +72,121 @@ export function M2SsdSvg({
         cursor: isAngled ? 'pointer' : undefined,
       }}
     >
-      <rect
-        x={x + 12}
-        y={y + 2}
-        width={w - 18}
-        height={h - 4}
-        rx={2}
-        fill={isSecured ? '#0f766e' : '#1e293b'}
-        stroke={isSecured ? '#0b1020' : isFlat ? '#f59e0b' : '#22d3ee'}
-        strokeWidth={isSecured ? 1.5 : 2}
-        strokeDasharray={isSecured ? undefined : '4 2'}
-      />
-      {isAngled && (
-        <rect
-          className="pcb-ram-pulse"
-          x={x + 10}
-          y={y}
-          width={w - 14}
-          height={h}
-          rx={3}
-          fill="none"
-          stroke="#22d3ee"
-          strokeWidth={2.5}
-        />
-      )}
-      {/* NVMe controller + NAND packages */}
-      <rect x={x + 42} y={y + 5} width={34} height={h - 10} rx={1} fill="#334155" />
-      <rect x={x + 84} y={y + 5} width={44} height={h - 10} rx={1} fill="#334155" />
-      <rect x={x + 136} y={y + 5} width={40} height={h - 10} rx={1} fill="#334155" />
-      {/* Gold M-key edge connector */}
-      <rect x={x + w - 12} y={y + 4} width={6} height={h - 8} fill="#facc15" />
-      {/* Standoff semi-circle notch at far end */}
-      <circle cx={x + 12} cy={cy} r={3.5} fill="#0b1020" />
-
-      {isAngled && holdProgress <= 0 && (
-        <g data-testid="m2-press-cue">
+      {!imgFailed ? (
+        <>
+          <defs>
+            <clipPath id={leftClipId}>
+              <rect x={imgX} y={imgY} width={96} height={M2_STICK_H} />
+            </clipPath>
+            <clipPath id={rightClipId}>
+              <rect x={Number((imgX + M2_STICK_W - 97).toFixed(2))} y={imgY} width={97} height={M2_STICK_H} />
+            </clipPath>
+          </defs>
           <rect
-            x={cx - 34}
-            y={cy - 24}
-            width={68}
-            height={16}
-            rx={3}
-            fill="#0b1020"
-            stroke="#22d3ee"
-            strokeWidth="1.2"
+            x={imgX + 94}
+            y={imgY + 0.8}
+            width={M2_STICK_W - 189}
+            height={M2_STICK_H - 1.6}
+            fill="var(--pc-art-m2-pcb)"
           />
-          <text
-            x={cx}
-            y={cy - 12.5}
-            style={{
-              font: '700 8.5px var(--mono)',
-              fill: '#22d3ee',
-              stroke: 'none',
-              textAnchor: 'middle',
-            }}
-          >
-            Press flat
-          </text>
-        </g>
-      )}
-
-      {isAngled && holdProgress > 0 && (
-        <g>
-          <circle cx={cx} cy={cy} r={ringR} fill="rgba(11, 16, 32, 0.85)" stroke="#334155" strokeWidth="2.5" />
-          <circle
-            cx={cx}
-            cy={cy}
-            r={ringR}
-            fill="none"
-            stroke="#22d3ee"
-            strokeWidth="2.5"
-            strokeDasharray={circumference}
-            strokeDashoffset={dashOffset}
-            transform={`rotate(-90 ${cx} ${cy})`}
+          <rect
+            x={imgX + 94}
+            y={Number((imgY + 7.44).toFixed(2))}
+            width={M2_STICK_W - 189}
+            height={33.23}
+            fill="var(--pc-art-m2-label)"
           />
-        </g>
+          <image
+            data-art={`${id}-left`}
+            href={M2_NVME_IMAGE_HREF}
+            x={imgX}
+            y={imgY}
+            width={M2_NAT_W}
+            height={M2_STICK_H}
+            preserveAspectRatio="xMidYMid meet"
+            clipPath={`url(#${leftClipId})`}
+            onError={() => setImgFailed(true)}
+          />
+          <image
+            data-art={`${id}-right`}
+            href={M2_NVME_IMAGE_HREF}
+            x={rightImgX}
+            y={imgY}
+            width={M2_NAT_W}
+            height={M2_STICK_H}
+            preserveAspectRatio="xMidYMid meet"
+            clipPath={`url(#${rightClipId})`}
+            onError={() => setImgFailed(true)}
+          />
+          <rect
+            x={imgX + 1}
+            y={imgY + 2}
+            width={M2_STICK_W - 2}
+            height={M2_STICK_H - 4}
+            rx={2}
+            fill={isAngled ? 'rgba(34, 211, 238, 0.12)' : 'none'}
+            stroke={
+              isSecured
+                ? 'var(--pc-state-ok)'
+                : isFlat
+                  ? 'var(--pc-state-warn)'
+                  : 'var(--pc-state-active)'
+            }
+            strokeWidth={isSecured ? 1.3 : 1.8}
+            strokeDasharray={isSecured ? undefined : '4 2'}
+          />
+          {isAngled && (
+            <rect
+              className="pcb-ram-pulse"
+              x={imgX - 1}
+              y={imgY}
+              width={M2_STICK_W + 2}
+              height={M2_STICK_H}
+              rx={3}
+              fill="none"
+              stroke="var(--pc-state-active)"
+              strokeWidth={2.5}
+            />
+          )}
+        </>
+      ) : (
+        <>
+          <rect
+            x={imgX}
+            y={imgY + 2}
+            width={M2_STICK_W}
+            height={M2_STICK_H - 4}
+            rx={2}
+            fill={isSecured ? 'var(--pc-art-pcb)' : 'var(--pc-art-case-mid)'}
+            stroke={
+              isSecured
+                ? 'var(--pc-state-ok)'
+                : isFlat
+                  ? 'var(--pc-state-warn)'
+                  : 'var(--pc-state-active)'
+            }
+            strokeWidth={isSecured ? 1.5 : 2}
+            strokeDasharray={isSecured ? undefined : '4 2'}
+          />
+          {isAngled && (
+            <rect
+              className="pcb-ram-pulse"
+              x={imgX - 2}
+              y={imgY}
+              width={M2_STICK_W + 4}
+              height={M2_STICK_H}
+              rx={3}
+              fill="none"
+              stroke="var(--pc-state-active)"
+              strokeWidth={2.5}
+            />
+          )}
+          <rect x={imgX + 26} y={imgY + 6} width={28} height={M2_STICK_H - 12} rx={1} fill="var(--pc-art-gunmetal)" />
+          <rect x={imgX + 62} y={imgY + 6} width={36} height={M2_STICK_H - 12} rx={1} fill="var(--pc-art-gunmetal)" />
+          <rect x={imgX + 106} y={imgY + 6} width={34} height={M2_STICK_H - 12} rx={1} fill="var(--pc-art-gunmetal)" />
+          <rect x={pivot.x - 6} y={imgY + 5} width={6} height={M2_STICK_H - 10} fill="var(--pc-art-brass)" />
+          <circle cx={imgX + 4} cy={pivot.y} r={3.5} fill="var(--pc-art-ink)" />
+        </>
       )}
     </g>
   );

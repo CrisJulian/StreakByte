@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from 'react';
 import { useDroppable } from '@dnd-kit/core';
-import type { MotherboardSlotData, PcComponentData } from '../../data/pcLabData';
+import { getCpuChipBox, type MotherboardSlotData, type PcComponentData } from '../../data/pcLabData';
 import type { PcBuildState } from '../../types/streakbyte';
 import { CpuChipSvg } from './svg/CpuChipSvg';
 import { ThermalPasteSvg } from './svg/ThermalPasteSvg';
@@ -57,6 +57,7 @@ export function DroppableSlot({
 
   const { x, y } = slot.position;
   const { w, h } = slot.size;
+  const dz = slot.hotspots.dropzone;
 
   return (
     <g
@@ -79,20 +80,32 @@ export function DroppableSlot({
         }
       }}
     >
+      {/* Interactive dropzone hit target matching calibrated JSON dropzone bounds */}
+      <rect
+        data-dropzone={slot.slotId}
+        x={dz.x}
+        y={dz.y}
+        width={dz.w}
+        height={dz.h}
+        fill="transparent"
+      />
       {children}
       {isOver && draggingComponent && !filledPart && (
         <g pointerEvents="none" data-ghost-slot={slot.slotId}>
-          {draggingComponent.type === 'cpu' && slot.accepts === 'cpu' ? (
-            <CpuChipSvg
-              id={`ghost-${draggingComponent.id}`}
-              x={x + 25}
-              y={y + 17}
-              size={100}
-              socket={draggingComponent.socket ?? 'AM5'}
-              rotation={pc.cpuRotation}
-              ghost
-            />
-          ) : draggingComponent.type === 'paste' && slot.pasteZone ? (
+          {draggingComponent.type === 'cpu' && slot.accepts === 'cpu' ? (() => {
+            const chipBox = getCpuChipBox(slot);
+            return (
+              <CpuChipSvg
+                id={`ghost-${draggingComponent.id}`}
+                x={chipBox.x}
+                y={chipBox.y}
+                size={chipBox.w}
+                socket={draggingComponent.socket ?? 'AM5'}
+                rotation={pc.cpuRotation}
+                ghost
+              />
+            );
+          })() : draggingComponent.type === 'paste' && slot.pasteZone ? (
             <ThermalPasteSvg
               id="ghost-thermal-paste"
               pasteZone={slot.pasteZone}

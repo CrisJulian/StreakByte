@@ -1,18 +1,41 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getComponentById, type MotherboardData } from '../../data/pcLabData';
-import type { PcBuildState, PcComponentId, PcSlotId, RamSlotId } from '../../types/streakbyte';
+import type {
+  PcBuildState,
+  PcComponentId,
+  PcSlotId,
+  RamSlotId,
+  ThermalPasteState,
+} from '../../types/streakbyte';
+import { BoardOverlayLayer } from './BoardOverlayLayer';
+import { getRegionViewBox, type BoardRegionId, type BoardViewBox } from './boardRegions';
 import { CpuSection } from './CpuSection';
 import { DebugOverlay } from './DebugOverlay';
-import { DroppableSlot, StepBadge } from './DroppableSlot';
 import { GpuSection } from './GpuSection';
 import { M2Section } from './M2Section';
 import { RamSection } from './RamSection';
+import { BoardReferenceArtOverlay } from './ReferenceArtOverlay';
+import { CPU_AM5_IMAGE_HREF, CPU_LGA1700_IMAGE_HREF } from './svg/CpuChipSvg';
+import { LEVER_IMAGE_HREF } from './svg/CpuSocketLeverSvg';
+import { SOCKET_FRAME_IMAGE_HREF, SOCKET_LID_IMAGE_HREF } from './svg/CpuSocketPlateClosedSvg';
+import { DIMM_CLIP_IMAGE_HREF } from './svg/RamSlotClipsSvg';
+import {
+  RAM_DDR4_FACE_IMAGE_HREF,
+  RAM_DDR5_FACE_IMAGE_HREF,
+  RAM_EDGE_STRIP_IMAGE_HREF,
+} from './svg/RamStickSvg';
+
+export const BOARD_IMAGE_HREF = '/art/pc-lab/board-base.webp';
 
 interface BoardViewProps {
   board: MotherboardData;
   pc: PcBuildState;
   draggingPartId: PcComponentId | null;
   showDebug: boolean;
+  showRefArt?: boolean;
+  activeRegion?: BoardRegionId;
+  maxZoom?: number;
+  hideOverviewLabels?: boolean;
   disabled?: boolean;
   onActivateSlot: (slotId: PcSlotId) => void;
   onToggleLever: () => void;
@@ -26,14 +49,15 @@ interface BoardViewProps {
   onSeatGpuCard: () => void;
 }
 
-const PWR_PIN_ROWS = [0.19, 0.38, 0.57, 0.75];
-const PWR_PIN_COLS = [0.22, 0.41, 0.61, 0.8];
-
 export function BoardView({
   board,
   pc,
   draggingPartId,
   showDebug,
+  showRefArt = false,
+  activeRegion = 'overview',
+  maxZoom,
+  hideOverviewLabels = false,
   disabled = false,
   onActivateSlot,
   onToggleLever,
@@ -51,69 +75,129 @@ export function BoardView({
   const [holdingM2, setHoldingM2] = useState(false);
   const [holdingGpu, setHoldingGpu] = useState(false);
 
+  const [pasteHold, setPasteHold] = useState<{ radius: number; state: ThermalPasteState } | null>(
+    null,
+  );
+  const [ramHold, setRamHold] = useState<{ slotId: RamSlotId; progress: number } | null>(null);
+  const [m2FlatHold, setM2FlatHold] = useState(0);
+  const [m2ScrewHold, setM2ScrewHold] = useState(0);
+  const [gpuHold, setGpuHold] = useState(0);
+
   const draggingComponent = draggingPartId ? getComponentById(draggingPartId) ?? null : null;
   const cpuSlot = board.slots.find((s) => s.slotId === 'CPU');
   const coolerSlot = board.slots.find((s) => s.slotId === 'COOLER');
   const ramSlots = board.slots.filter((s) => s.accepts === 'ram');
-  const pwrSlot = board.slots.find((s) => s.slotId === 'PWR');
   const m2Slot = board.slots.find((s) => s.slotId === 'M2');
   const pcieSlot = board.slots.find((s) => s.slotId === 'PCIE');
 
   const installedCpu = pc.installedCpuId ? getComponentById(pc.installedCpuId) : undefined;
   const installedCpuSocket = installedCpu?.socket ?? board.socket;
-  const { rearIo, vrm, chipset, cmos, sata } = board.decorations;
+
+  useEffect(() => {
+    if (typeof Image === 'undefined') return;
+    for (const href of [
+      BOARD_IMAGE_HREF,
+      LEVER_IMAGE_HREF,
+      SOCKET_FRAME_IMAGE_HREF,
+      SOCKET_LID_IMAGE_HREF,
+      CPU_AM5_IMAGE_HREF,
+      CPU_LGA1700_IMAGE_HREF,
+      RAM_EDGE_STRIP_IMAGE_HREF,
+      RAM_DDR5_FACE_IMAGE_HREF,
+      RAM_DDR4_FACE_IMAGE_HREF,
+      DIMM_CLIP_IMAGE_HREF,
+    ]) {
+      const img = new Image();
+      img.src = href;
+    }
+  }, []);
+
+  const targetViewBox: BoardViewBox =
+    activeRegion === 'overview'
+      ? { x: 0, y: 0, w: board.viewBox.width, h: board.viewBox.height }
+      : getRegionViewBox(activeRegion, maxZoom);
+
+  const [animatedViewBox, setAnimatedViewBox] = useState<BoardViewBox>(targetViewBox);
+  const viewBoxRef = useRef<BoardViewBox>(targetViewBox);
+  viewBoxRef.current = animatedViewBox;
+
+  useEffect(() => {
+    const startVb = viewBoxRef.current;
+    const targetVb = targetViewBox;
+    const same =
+      Math.abs(startVb.x - targetVb.x) < 0.05 &&
+      Math.abs(startVb.y - targetVb.y) < 0.05 &&
+      Math.abs(startVb.w - targetVb.w) < 0.05 &&
+      Math.abs(startVb.h - targetVb.h) < 0.05;
+    if (same) return;
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion || typeof requestAnimationFrame === 'undefined') {
+      setAnimatedViewBox(targetVb);
+      return;
+    }
+
+    const durationMs = 220;
+    const startTime = performance.now();
+    let rafId = 0;
+
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - startTime) / durationMs);
+      const ease = 1 - (1 - t) ** 3;
+      setAnimatedViewBox({
+        x: startVb.x + (targetVb.x - startVb.x) * ease,
+        y: startVb.y + (targetVb.y - startVb.y) * ease,
+        w: startVb.w + (targetVb.w - startVb.w) * ease,
+        h: startVb.h + (targetVb.h - startVb.h) * ease,
+      });
+      if (t < 1) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [targetViewBox.x, targetViewBox.y, targetViewBox.w, targetViewBox.h]);
 
   const isTouchLocked =
     Boolean(draggingPartId) || holdingCpu || holdingRam || holdingM2 || holdingGpu;
+  const vbAttr = `${Number(animatedViewBox.x.toFixed(2))} ${Number(animatedViewBox.y.toFixed(2))} ${Number(animatedViewBox.w.toFixed(2))} ${Number(animatedViewBox.h.toFixed(2))}`;
 
   return (
     <svg
       className={isTouchLocked ? 'pcb pcb-touch-locked' : 'pcb'}
-      viewBox={`0 0 ${board.viewBox.width} ${board.viewBox.height}`}
+      data-active-region={activeRegion}
+      viewBox={vbAttr}
       role="group"
       aria-label="Motherboard with slots for CPU, cooler, RAM, M.2 SSD, graphics card and power"
     >
+      {/* Solid board-colored fallback so slow/failed image load never leaves an empty board */}
       <rect
+        id="board-base-fallback"
         className="bd"
         x={board.boardRect.x}
         y={board.boardRect.y}
         width={board.boardRect.width}
         height={board.boardRect.height}
+        rx={6}
+        fill="var(--pc-art-pcb, #14533c)"
+        stroke="var(--pc-art-ink, #0b1020)"
+        strokeWidth={2}
+        pointerEvents="none"
       />
-      {board.mountingHoles.map((hole) => (
-        <circle
-          key={`${hole.cx}-${hole.cy}`}
-          className="hole"
-          cx={hole.cx}
-          cy={hole.cy}
-          r={hole.r}
-        />
-      ))}
-
-      {/* Rear I/O */}
-      <rect
-        x={rearIo.x}
-        y={rearIo.y}
-        width={rearIo.w}
-        height={rearIo.h}
-        fill="#dfdfdf"
-        stroke="#0c0c0c"
-        strokeWidth="1.5"
+      <image
+        id="board-base-image"
+        href={BOARD_IMAGE_HREF}
+        x={board.boardRect.x}
+        y={board.boardRect.y}
+        width={board.boardRect.width}
+        height={board.boardRect.height}
+        preserveAspectRatio="none"
+        pointerEvents="none"
       />
-      <g stroke="#666666" strokeWidth="1.5">
-        <path
-          d={`M${rearIo.x + 4} ${rearIo.y + 18}h${rearIo.w - 8}M${rearIo.x + 4} ${rearIo.y + 36}h${rearIo.w - 8}M${rearIo.x + 4} ${rearIo.y + 54}h${rearIo.w - 8}M${rearIo.x + 4} ${rearIo.y + 72}h${rearIo.w - 8}M${rearIo.x + 4} ${rearIo.y + 90}h${rearIo.w - 8}`}
-        />
-      </g>
-      <text className="lab" x={rearIo.labelPos.x} y={rearIo.labelPos.y}>
-        {rearIo.label}
-      </text>
-
-      {/* VRM */}
-      <rect className="part" x={vrm.x} y={vrm.y} width={vrm.w} height={vrm.h} />
-      <text className="lab" x={vrm.labelPos.x} y={vrm.labelPos.y}>
-        {vrm.label}
-      </text>
 
       {/* CPU Socket & Cooler Mount */}
       {cpuSlot && coolerSlot && (
@@ -128,13 +212,13 @@ export function BoardView({
           onToggleLever={onToggleLever}
           onApplyPaste={onApplyPaste}
           onHoldActiveChange={setHoldingCpu}
+          onPasteHoldChange={setPasteHold}
         />
       )}
 
       {/* RAM Slots */}
       <RamSection
         ramSlots={ramSlots}
-        ramGroup={board.ramGroup}
         ramSeatHoldMs={board.ramSeatHoldMs}
         pc={pc}
         draggingComponent={draggingComponent}
@@ -143,60 +227,8 @@ export function BoardView({
         onToggleRamClips={onToggleRamClips}
         onSeatRamStick={onSeatRamStick}
         onHoldActiveChange={setHoldingRam}
+        onHoldStateChange={setRamHold}
       />
-
-      {/* 24-pin power */}
-      {pwrSlot && (
-        <>
-          <DroppableSlot
-            slot={pwrSlot}
-            filledPart={pc.psu ? 'psu' : null}
-            draggingComponent={draggingComponent}
-            pc={pc}
-            hinted={pc.hintSlots.includes('PWR')}
-            hintTick={pc.hintTick}
-            onActivate={() => onActivateSlot('PWR')}
-          >
-            <g
-              key={`PWR-${pc.psu ? pc.lastPlacedTick : 'empty'}`}
-              className={pc.psu && pc.lastPlacedSlot === 'PWR' ? 'sb-part-snap' : undefined}
-            >
-              <rect
-                className="sh"
-                x={pwrSlot.position.x}
-                y={pwrSlot.position.y}
-                width={pwrSlot.size.w}
-                height={pwrSlot.size.h}
-              />
-              <g fill="#f4f7ef" stroke="none" opacity="0.65">
-                {PWR_PIN_ROWS.flatMap((ry) =>
-                  PWR_PIN_COLS.map((rx) => (
-                    <circle
-                      key={`${rx}-${ry}`}
-                      cx={Math.round(pwrSlot.position.x + pwrSlot.size.w * rx)}
-                      cy={Math.round(pwrSlot.position.y + pwrSlot.size.h * ry)}
-                      r={3}
-                    />
-                  )),
-                )}
-              </g>
-            </g>
-          </DroppableSlot>
-          {pwrSlot.labelPos && (
-            <text className="lab" x={pwrSlot.labelPos.x} y={pwrSlot.labelPos.y}>
-              {pwrSlot.label}
-            </text>
-          )}
-          {pwrSlot.badge && (
-            <StepBadge
-              cx={pwrSlot.badge.cx}
-              cy={pwrSlot.badge.cy}
-              num={pwrSlot.badge.num}
-              done={pc.psu}
-            />
-          )}
-        </>
-      )}
 
       {/* M.2 SSD slot */}
       {m2Slot && (
@@ -210,21 +242,10 @@ export function BoardView({
           onPressM2Flat={onPressM2Flat}
           onFastenM2Screw={onFastenM2Screw}
           onHoldActiveChange={setHoldingM2}
+          onFlatHoldChange={setM2FlatHold}
+          onScrewHoldChange={setM2ScrewHold}
         />
       )}
-
-      {/* Chipset */}
-      <rect className="part" x={chipset.x} y={chipset.y} width={chipset.w} height={chipset.h} />
-      <g stroke="#555555" strokeWidth="2">
-        <path
-          d={[12, 24, 36, 48, 60, 72, 84, 96]
-            .map((dx) => `M${chipset.x + dx} ${chipset.y + 8}v${chipset.h - 16}`)
-            .join('')}
-        />
-      </g>
-      <text className="lab" x={chipset.labelPos.x} y={chipset.labelPos.y}>
-        {chipset.label}
-      </text>
 
       {/* PCIe x16 */}
       {pcieSlot && (
@@ -237,38 +258,31 @@ export function BoardView({
           onToggleGpuLatch={onToggleGpuLatch}
           onSeatGpuCard={onSeatGpuCard}
           onHoldActiveChange={setHoldingGpu}
+          onHoldStateChange={setGpuHold}
         />
       )}
 
-      {/* CMOS battery */}
-      <circle
-        cx={cmos.cx}
-        cy={cmos.cy}
-        r={cmos.r}
-        fill="#dfdfdf"
-        stroke="#0c0c0c"
-        strokeWidth="1.5"
+      {/* Separate code-drawn UI overlay layer (labels, cues, badges, rings) */}
+      <BoardOverlayLayer
+        board={board}
+        pc={pc}
+        installedCpuSocket={installedCpuSocket}
+        activeRegion={activeRegion}
+        hideOverviewLabels={hideOverviewLabels}
+        pasteHold={pasteHold}
+        ramHold={ramHold}
+        m2FlatHold={m2FlatHold}
+        m2ScrewHold={m2ScrewHold}
+        gpuHold={gpuHold}
       />
-      <text className="lab" x={cmos.labelPos.x} y={cmos.labelPos.y}>
-        {cmos.label}
-      </text>
 
-      {/* SATA ports */}
-      {sata.ports.map((port) => (
-        <rect
-          key={`${port.x}-${port.y}`}
-          className="part"
-          x={port.x}
-          y={port.y}
-          width={port.w}
-          height={port.h}
-        />
-      ))}
-      <text className="lab" x={sata.labelPos.x} y={sata.labelPos.y}>
-        {sata.label}
-      </text>
-
-      <DebugOverlay board={board} pc={pc} visible={showDebug} />
+      <DebugOverlay
+        board={board}
+        pc={pc}
+        visible={showDebug}
+        activeViewBox={targetViewBox}
+      />
+      <BoardReferenceArtOverlay board={board} visible={showRefArt} />
     </svg>
   );
 }

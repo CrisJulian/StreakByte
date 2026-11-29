@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { MotherboardSlotData, PcComponentData } from '../../data/pcLabData';
 import type { PcBuildState, PcSlotId } from '../../types/streakbyte';
-import { DroppableSlot, StepBadge } from './DroppableSlot';
+import { DroppableSlot } from './DroppableSlot';
 import { GpuCardSvg } from './svg/GpuCardSvg';
 import { PcieLatchSvg } from './svg/PcieLatchSvg';
 
@@ -14,6 +14,7 @@ interface GpuSectionProps {
   onToggleGpuLatch: () => void;
   onSeatGpuCard: () => void;
   onHoldActiveChange?: (active: boolean) => void;
+  onHoldStateChange?: (progress: number) => void;
 }
 
 export function GpuSection({
@@ -25,8 +26,8 @@ export function GpuSection({
   onToggleGpuLatch,
   onSeatGpuCard,
   onHoldActiveChange,
+  onHoldStateChange,
 }: GpuSectionProps) {
-  const [gpuHold, setGpuHold] = useState(0);
   const gpuStartRef = useRef<number | null>(null);
   const gpuRafRef = useRef<number | null>(null);
   const skipNextGpuClickRef = useRef(false);
@@ -46,7 +47,7 @@ export function GpuSection({
       onHoldActiveChange?.(false);
     }
     gpuStartRef.current = null;
-    setGpuHold(0);
+    onHoldStateChange?.(0);
   };
 
   const startGpuHold = () => {
@@ -57,7 +58,7 @@ export function GpuSection({
     const start = performance.now();
     gpuStartRef.current = start;
     onHoldActiveChange?.(true);
-    setGpuHold(0.05);
+    onHoldStateChange?.(0.05);
 
     const tick = () => {
       if (gpuStartRef.current === null) return;
@@ -69,7 +70,7 @@ export function GpuSection({
         onSeatGpuCard();
         return;
       }
-      setGpuHold(progress);
+      onHoldStateChange?.(progress);
       gpuRafRef.current = requestAnimationFrame(tick);
     };
     gpuRafRef.current = requestAnimationFrame(tick);
@@ -108,7 +109,7 @@ export function GpuSection({
           }
         >
           <rect
-            className="sh"
+            className="sh sh-art"
             x={pcieSlot.position.x}
             y={pcieSlot.position.y}
             width={pcieSlot.size.w}
@@ -116,10 +117,18 @@ export function GpuSection({
           />
         </g>
       </DroppableSlot>
+      {pcieSlot.hotspots.latch && (
+        <PcieLatchSvg
+          latch={pcieSlot.hotspots.latch}
+          latchOpenDeg={pcieSlot.latchOpenDeg ?? 42}
+          gpuState={pc.gpuState}
+          disabled={disabled}
+          onToggle={onToggleGpuLatch}
+        />
+      )}
       <GpuCardSvg
         slot={pcieSlot}
         gpuState={pc.gpuState}
-        holdProgress={gpuHold}
         onPointerDown={startGpuHold}
         onPointerUp={cancelGpuHold}
         onPointerCancel={cancelGpuHold}
@@ -131,28 +140,6 @@ export function GpuSection({
           onSeatGpuCard();
         }}
       />
-      {pcieSlot.badge && (
-        <StepBadge
-          cx={pcieSlot.badge.cx}
-          cy={pcieSlot.badge.cy}
-          num={pcieSlot.badge.num}
-          done={pc.gpu}
-        />
-      )}
-      {pcieSlot.hotspots.latch && (
-        <PcieLatchSvg
-          latch={pcieSlot.hotspots.latch}
-          latchOpenDeg={pcieSlot.latchOpenDeg ?? 42}
-          gpuState={pc.gpuState}
-          disabled={disabled}
-          onToggle={onToggleGpuLatch}
-        />
-      )}
-      {pcieSlot.labelPos && (
-        <text className="lab" x={pcieSlot.labelPos.x} y={pcieSlot.labelPos.y}>
-          {pcieSlot.label}
-        </text>
-      )}
     </>
   );
 }

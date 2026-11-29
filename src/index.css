@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./components/pcLab/svg/pcLabPalette.css";
 
 @theme {
   --color-bg: var(--bg);
@@ -338,7 +339,7 @@
 svg.pcb {
   width: auto;
   max-width: 100%;
-  max-height: calc(100dvh - 210px);
+  max-height: calc(100dvh - 170px);
   height: auto;
   stroke: none;
   stroke-width: 0;
@@ -356,20 +357,35 @@ svg.pcb {
   }
 }
 
-.pcb text {
+.pcb-overlay-label {
   font: 700 12px var(--mono);
-  fill: #f4f7ef;
+  fill: var(--pc-label-fill);
   paint-order: stroke;
-  stroke: #0f3a33;
+  stroke: var(--pc-label-halo);
   stroke-width: 4px;
   stroke-linejoin: round;
   pointer-events: none;
   user-select: none;
+  text-anchor: middle;
+}
+
+.pcb-overlay-label-sm {
+  font-size: 10px;
+  stroke-width: 3.5px;
+}
+
+.pcb-overlay-micro {
+  font: 700 6.5px var(--mono);
+  fill: #cbd5e1;
+  stroke: none;
+  pointer-events: none;
+  user-select: none;
+  text-anchor: middle;
 }
 
 .pcb .bd {
-  fill: #1e7a56;
-  stroke: #2fa376;
+  fill: var(--pc-art-pcb, #14533c);
+  stroke: var(--pc-art-ink, #0b1020);
   stroke-width: 2;
 }
 
@@ -417,6 +433,19 @@ svg.pcb {
   stroke: #34d399;
   stroke-width: 2.5;
   fill: rgba(52, 211, 153, 0.12);
+}
+
+.pcb .slot .sh.sh-art {
+  fill: transparent;
+  stroke: rgba(34, 211, 238, 0.42);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+
+.pcb .slot:hover .sh.sh-art,
+.pcb .slot:focus-visible .sh.sh-art,
+.pcb .slot.over .sh.sh-art {
+  fill: rgba(34, 211, 238, 0.12);
 }
 
 .pcb .pcb-lever {
@@ -501,32 +530,9 @@ svg.pcb {
 }
 
 .pcb .slot.filled .sh {
+  fill: transparent;
+  stroke: transparent;
   stroke-dasharray: none;
-  stroke: #0b1020;
-}
-
-.pcb .slot[data-part="ram"].filled .sh {
-  fill: #34d399;
-}
-
-.pcb .slot[data-part="cpu"].filled .sh {
-  fill: #38bdf8;
-}
-
-.pcb .slot[data-part="cooler"].filled .sh {
-  fill: #cbd5e1;
-}
-
-.pcb .slot[data-part="m2"].filled .sh {
-  fill: #cbd5e1;
-}
-
-.pcb .slot[data-part="gpu"].filled .sh {
-  fill: #94a3b8;
-}
-
-.pcb .slot[data-part="psu"].filled .sh {
-  fill: #22d3ee;
 }
 
 .pcb .slot.hint .sh {
@@ -559,6 +565,20 @@ svg.pcb {
 
 .pcb .lab {
   text-anchor: middle;
+}
+
+@keyframes sb-led-fault {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.sb-led-fault {
+  animation: sb-led-fault 0.9s ease-in-out infinite;
 }
 
 /* Interactive SVG: Network build diagram */

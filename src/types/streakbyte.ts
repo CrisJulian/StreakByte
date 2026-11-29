@@ -18,13 +18,64 @@ export type ThemeMode = 'dark' | 'light';
 export type SessionMode = 'guided' | 'timed';
 export type SessionLength = '5' | '10';
 
+export type PcStage = 'board' | 'case';
+export type PcBuildMode = 'guided' | 'sandbox';
 export type PcPartId = 'cpu' | 'cooler' | 'ram' | 'm2' | 'gpu' | 'psu';
+export type CaseId = 'case_atx_mid' | 'case_itx_compact';
+export type CableId =
+  | 'cable_atx_24'
+  | 'cable_eps_8'
+  | 'cable_eps_4plus4'
+  | 'cable_pcie_8'
+  | 'cable_atx12v_4'
+  | 'cable_sata';
+export type PsuPortId = 'PSU_24PIN' | 'PSU_EPS' | 'PSU_PCIE' | 'PSU_SATA';
+export type CableHeaderId = 'HEADER_24PIN' | 'HEADER_EPS' | 'HEADER_PCIE';
+export type CableStatus = 'in_tray' | 'psu_connected' | 'fully_connected';
+export interface CableConnectionState {
+  status: CableStatus;
+  psuPortId: PsuPortId | null;
+  headerId: CableHeaderId | null;
+}
+export type DiagnosticLedId = 'CPU' | 'DRAM' | 'VGA' | 'BOOT' | 'PSU';
+export type BootStageId =
+  | 'power'
+  | 'cpu'
+  | 'memory'
+  | 'graphics'
+  | 'storage'
+  | 'thermals'
+  | 'power_budget';
+export type BootStageStatus = 'ok' | 'warning' | 'fail';
+export interface BootStageResult {
+  id: BootStageId;
+  label: string;
+  status: BootStageStatus;
+  explanation: string;
+}
+export type BootOutcome = 'boot_ok' | 'boot_ok_with_warnings' | 'no_post';
+export interface BootResult {
+  stages: BootStageResult[];
+  outcome: BootOutcome;
+  failedStage?: BootStageId;
+  diagnosticLed?: DiagnosticLedId;
+  cpuTempC: number;
+  healthScore: number;
+  warnings: string[];
+  summaryLines: {
+    cpu: string;
+    memory: string;
+    storage: string;
+    gpu: string;
+  };
+}
 export type PcComponentId =
   | 'cpu_am5'
   | 'cpu_lga1700'
   | 'thermal_paste'
   | 'cooler'
   | 'cooler_lga1700'
+  | 'cooler_tall_am5'
   | 'ram'
   | 'ram_ddr4'
   | 'm2'
@@ -32,9 +83,41 @@ export type PcComponentId =
   | 'm2_screw'
   | 'gpu'
   | 'gpu_capture_x1'
-  | 'psu';
+  | 'gpu_long_x16'
+  | 'psu'
+  | 'psu_300w'
+  | 'io_shield'
+  | 'assembled_board'
+  | 'board_screw'
+  | 'psu_screw'
+  | 'gpu_bracket_screw'
+  | CaseId
+  | CableId;
 export type RamSlotId = 'A1' | 'A2' | 'B1' | 'B2';
-export type PcSlotId = 'CPU' | 'COOLER' | RamSlotId | 'M2' | 'PCIE' | 'PWR';
+export type PcSlotId = 'CPU' | 'COOLER' | RamSlotId | 'M2' | 'PCIE';
+export type CaseSlotId =
+  | 'CASE_BAY'
+  | 'IO_CUTOUT'
+  | 'BOARD_BAY'
+  | 'PSU_BAY'
+  | 'GPU_BRACKET'
+  | 'PSU_PORTS'
+  | PsuPortId
+  | CableHeaderId;
+export type PcHintStep =
+  | 'cpu'
+  | 'cooler'
+  | 'ram'
+  | 'm2'
+  | 'gpu'
+  | 'enter_case'
+  | 'case'
+  | 'io_shield'
+  | 'board_mount'
+  | 'psu'
+  | 'gpu_bracket'
+  | 'cables'
+  | 'power_on';
 export type CpuSocketState = 'lever_down' | 'lever_up' | 'cpu_placed' | 'locked';
 export type CpuRotation = 0 | 90 | 180 | 270;
 export type ThermalPasteState = 'none' | 'too_little' | 'good' | 'too_much';
@@ -63,6 +146,22 @@ export interface GpuSlotState {
   status: GpuSlotStatus;
   installedGpuId: PcComponentId | null;
   bracketSecured: boolean;
+}
+
+export type CaseScrewStatus = 'tray' | 'placed' | 'fastened';
+export type CaseBoardStatus = 'not_placed' | 'board_placed' | 'board_secured';
+export type CasePsuStatus = 'not_placed' | 'psu_placed' | 'psu_secured';
+
+export interface CaseStageState {
+  selectedCaseId: CaseId | null;
+  ioShieldInstalled: boolean;
+  ioShieldSkippedInSandbox: boolean;
+  boardStatus: CaseBoardStatus;
+  boardScrews: Record<string, CaseScrewStatus>;
+  psuStatus: CasePsuStatus;
+  installedPsuId: PcComponentId | null;
+  psuScrews: Record<string, CaseScrewStatus>;
+  gpuBracketScrew: Record<string, CaseScrewStatus>;
 }
 
 export type NetDeviceId = 'router' | 'switch' | 'pc' | 'laptop';
@@ -157,6 +256,9 @@ export interface LeaderboardStudent {
 }
 
 export interface PcBuildState {
+  stage: PcStage;
+  buildMode: PcBuildMode;
+  modeLocked: boolean;
   selectedPart: PcComponentId | null;
   cpu: boolean;
   cpuSocketState: CpuSocketState;
@@ -164,6 +266,7 @@ export interface PcBuildState {
   installedCpuId: PcComponentId | null;
   thermalPaste: ThermalPasteState;
   cooler: boolean;
+  installedCoolerId: PcComponentId | null;
   coolerWarnings: string[];
   ram: Partial<Record<RamSlotId, boolean>>;
   ramSlots: Record<RamSlotId, RamSlotState>;
@@ -171,7 +274,14 @@ export interface PcBuildState {
   m2State: M2SlotState;
   m2Warnings: string[];
   gpuState: GpuSlotState;
+  caseState: CaseStageState;
+  cables: Record<CableId, CableConnectionState>;
+  cablesStepCompleted: boolean;
+  bootResult: BootResult | null;
+  bootPassed: boolean;
+  failedBootStages: BootStageId[];
   buildWarnings: string[];
+  buildErrors: string[];
   m2: boolean;
   gpu: boolean;
   psu: boolean;
@@ -179,9 +289,10 @@ export interface PcBuildState {
   bad: number;
   message: string;
   hintSlots: PcSlotId[];
+  caseHintTargets: CaseSlotId[];
   hintTick: number;
-  hintedStep: PcPartId | null;
-  lastPlacedSlot: PcSlotId | null;
+  hintedStep: PcHintStep | null;
+  lastPlacedSlot: PcSlotId | CaseSlotId | null;
   lastPlacedTick: number;
 }
 

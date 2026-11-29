@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import type { MotherboardSlotData, PcComponentData } from '../../data/pcLabData';
+import { getCpuChipBox, type MotherboardSlotData, type PcComponentData } from '../../data/pcLabData';
 import { pasteStateFromDuration } from '../../domain/rules/coolerMount';
 import type { PcBuildState, PcSlotId, ThermalPasteState } from '../../types/streakbyte';
-import { DroppableSlot, StepBadge } from './DroppableSlot';
+import { DroppableSlot } from './DroppableSlot';
 import { CpuChipSvg } from './svg/CpuChipSvg';
 import { CpuCoolerSvg } from './svg/CpuCoolerSvg';
 import { CpuSocketLeverSvg } from './svg/CpuSocketLeverSvg';
-import { CpuSocketPlateClosedSvg } from './svg/CpuSocketPlateClosedSvg';
+import { CpuSocketFrameSvg, CpuSocketPlateClosedSvg } from './svg/CpuSocketPlateClosedSvg';
 import { CpuSocketPlateOpenSvg } from './svg/CpuSocketPlateOpenSvg';
 import { ThermalPasteSvg } from './svg/ThermalPasteSvg';
 
@@ -21,6 +21,7 @@ interface CpuSectionProps {
   onToggleLever: () => void;
   onApplyPaste: (durationMs?: number) => void;
   onHoldActiveChange?: (active: boolean) => void;
+  onPasteHoldChange?: (hold: { radius: number; state: ThermalPasteState } | null) => void;
 }
 
 export function CpuSection({
@@ -34,6 +35,7 @@ export function CpuSection({
   onToggleLever,
   onApplyPaste,
   onHoldActiveChange,
+  onPasteHoldChange,
 }: CpuSectionProps) {
   const [pasteHold, setPasteHold] = useState<{
     radius: number;
@@ -49,6 +51,11 @@ export function CpuSection({
     };
   }, []);
 
+  const updatePasteHold = (next: { radius: number; state: ThermalPasteState } | null) => {
+    setPasteHold(next);
+    onPasteHoldChange?.(next);
+  };
+
   const stopPasteHold = (commit: boolean) => {
     if (pasteRafRef.current !== null) {
       cancelAnimationFrame(pasteRafRef.current);
@@ -56,7 +63,7 @@ export function CpuSection({
     }
     const start = pasteStartRef.current;
     pasteStartRef.current = null;
-    setPasteHold(null);
+    updatePasteHold(null);
     onHoldActiveChange?.(false);
     if (commit && start !== null) {
       const elapsed = Math.max(50, Math.round(performance.now() - start));
@@ -80,7 +87,7 @@ export function CpuSection({
     const start = performance.now();
     pasteStartRef.current = start;
     onHoldActiveChange?.(true);
-    setPasteHold({ radius: pasteZone.radii.too_little, state: 'too_little' });
+    updatePasteHold({ radius: pasteZone.radii.too_little, state: 'too_little' });
 
     const tick = () => {
       if (pasteStartRef.current === null) return;
@@ -89,7 +96,7 @@ export function CpuSection({
       const radius =
         pasteZone.radii.too_little +
         t * (pasteZone.radii.too_much - pasteZone.radii.too_little);
-      setPasteHold({
+      updatePasteHold({
         radius,
         state: pasteStateFromDuration(elapsed, pasteThresholdsMs),
       });
@@ -97,6 +104,8 @@ export function CpuSection({
     };
     pasteRafRef.current = requestAnimationFrame(tick);
   };
+
+  const chipBox = getCpuChipBox(cpuSlot);
 
   if (!pc.cpu) {
     return (
@@ -110,6 +119,27 @@ export function CpuSection({
           hintTick={pc.hintTick}
           onActivate={() => onActivateSlot('CPU')}
         >
+          <CpuSocketFrameSvg
+            x={cpuSlot.position.x}
+            y={cpuSlot.position.y}
+            w={cpuSlot.size.w}
+            h={cpuSlot.size.h}
+          />
+          {pc.cpuSocketState === 'cpu_placed' && (
+            <g
+              key={`cpu-${pc.lastPlacedTick}`}
+              className={pc.lastPlacedSlot === 'CPU' ? 'sb-part-snap' : undefined}
+            >
+              <CpuChipSvg
+                id="cpu-chip-installed"
+                x={chipBox.x}
+                y={chipBox.y}
+                size={chipBox.w}
+                socket={installedCpuSocket}
+                rotation={0}
+              />
+            </g>
+          )}
           {pc.cpuSocketState === 'lever_down' ? (
             <CpuSocketPlateClosedSvg
               x={cpuSlot.position.x}
@@ -126,35 +156,15 @@ export function CpuSection({
               h={cpuSlot.size.h}
             />
           )}
-          {pc.cpuSocketState === 'cpu_placed' && (
-            <g
-              key={`cpu-${pc.lastPlacedTick}`}
-              className={pc.lastPlacedSlot === 'CPU' ? 'sb-part-snap' : undefined}
-            >
-              <CpuChipSvg
-                id="cpu-chip-installed"
-                x={cpuSlot.position.x + 25}
-                y={cpuSlot.position.y + 17}
-                size={100}
-                socket={installedCpuSocket}
-                rotation={0}
-              />
-            </g>
-          )}
-        </DroppableSlot>
-        {cpuSlot.badge && (
-          <StepBadge
-            cx={cpuSlot.badge.cx}
-            cy={cpuSlot.badge.cy}
-            num={cpuSlot.badge.num}
-            done={false}
+          <rect
+            className="sh sh-art"
+            x={cpuSlot.position.x}
+            y={cpuSlot.position.y}
+            width={cpuSlot.size.w}
+            height={cpuSlot.size.h}
+            pointerEvents="none"
           />
-        )}
-        {cpuSlot.labelPos && (
-          <text className="lab" x={cpuSlot.labelPos.x} y={cpuSlot.labelPos.y}>
-            {pc.cpuSocketState === 'cpu_placed' ? 'CPU seated — lock lever' : cpuSlot.label}
-          </text>
-        )}
+        </DroppableSlot>
         {cpuSlot.hotspots.lever && (
           <CpuSocketLeverSvg
             hotspot={cpuSlot.hotspots.lever}
@@ -188,26 +198,25 @@ export function CpuSection({
             onActivateSlot('COOLER');
           }}
         >
-          <rect
-            className="sh"
-            x={coolerSlot.position.x}
-            y={coolerSlot.position.y}
-            width={coolerSlot.size.w}
-            height={coolerSlot.size.h}
+          <CpuSocketFrameSvg
+            x={cpuSlot.position.x}
+            y={cpuSlot.position.y}
+            w={cpuSlot.size.w}
+            h={cpuSlot.size.h}
           />
           <CpuChipSvg
             id="cpu-chip-locked"
-            x={coolerSlot.position.x + 25}
-            y={coolerSlot.position.y + 17}
-            size={100}
+            x={chipBox.x}
+            y={chipBox.y}
+            size={chipBox.w}
             socket={installedCpuSocket}
             rotation={0}
           />
           <CpuSocketPlateClosedSvg
-            x={coolerSlot.position.x}
-            y={coolerSlot.position.y}
-            w={coolerSlot.size.w}
-            h={coolerSlot.size.h}
+            x={cpuSlot.position.x}
+            y={cpuSlot.position.y}
+            w={cpuSlot.size.w}
+            h={cpuSlot.size.h}
             locked
           />
           {coolerSlot.pasteZone && (
@@ -218,20 +227,15 @@ export function CpuSection({
               previewState={pasteHold?.state}
             />
           )}
-        </DroppableSlot>
-        {coolerSlot.badge && (
-          <StepBadge
-            cx={coolerSlot.badge.cx}
-            cy={coolerSlot.badge.cy}
-            num={coolerSlot.badge.num}
-            done={false}
+          <rect
+            className="sh sh-art"
+            x={coolerSlot.position.x}
+            y={coolerSlot.position.y}
+            width={coolerSlot.size.w}
+            height={coolerSlot.size.h}
+            pointerEvents="none"
           />
-        )}
-        {coolerSlot.labelPos && (
-          <text className="lab" x={coolerSlot.labelPos.x} y={coolerSlot.labelPos.y}>
-            {pc.thermalPaste === 'none' ? 'Apply thermal paste' : coolerSlot.label}
-          </text>
-        )}
+        </DroppableSlot>
         {cpuSlot.hotspots.lever && (
           <CpuSocketLeverSvg
             hotspot={cpuSlot.hotspots.lever}
@@ -245,31 +249,17 @@ export function CpuSection({
   }
 
   return (
-    <>
-      <g
-        key={`cooler-${pc.lastPlacedTick}`}
-        className={pc.lastPlacedSlot === 'COOLER' ? 'sb-part-snap' : undefined}
-      >
-        <CpuCoolerSvg
-          x={coolerSlot.position.x}
-          y={coolerSlot.position.y}
-          w={coolerSlot.size.w}
-          h={coolerSlot.size.h}
-        />
-      </g>
-      {coolerSlot.badge && (
-        <StepBadge
-          cx={coolerSlot.badge.cx}
-          cy={coolerSlot.badge.cy}
-          num={coolerSlot.badge.num}
-          done
-        />
-      )}
-      {coolerSlot.labelPos && (
-        <text className="lab" x={coolerSlot.labelPos.x} y={coolerSlot.labelPos.y}>
-          {coolerSlot.installedLabel ?? coolerSlot.label}
-        </text>
-      )}
-    </>
+    <g
+      key={`cooler-${pc.lastPlacedTick}`}
+      className={pc.lastPlacedSlot === 'COOLER' ? 'sb-part-snap' : undefined}
+    >
+      <CpuCoolerSvg
+        x={coolerSlot.position.x}
+        y={coolerSlot.position.y}
+        w={coolerSlot.size.w}
+        h={coolerSlot.size.h}
+        coolerId={pc.installedCoolerId}
+      />
+    </g>
   );
 }

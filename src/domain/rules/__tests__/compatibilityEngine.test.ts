@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_MOTHERBOARD, getComponentById, PC_COMPONENTS } from '../../../data/pcLabData';
+import {
+  DEFAULT_CASE,
+  DEFAULT_MOTHERBOARD,
+  getCaseById,
+  getComponentById,
+  PC_COMPONENTS,
+} from '../../../data/pcLabData';
 import {
   calculateTotalPowerDraw,
+  checkCaseFormFactor,
   checkCoolerHeightClearance,
   checkGpuLengthClearance,
+  checkIoShield,
   checkPsuConnectors,
   checkPsuWattage,
   evaluateBuild,
@@ -65,10 +73,56 @@ describe('compatibilityEngine', () => {
     expect(coolerTooTall?.severity).toBe('error');
     expect(coolerTooTall?.explanation).toContain('158mm');
     expect(checkCoolerHeightClearance(cooler, tightCase)).toBeNull();
+
+    // Boundary tests at exact ATX Mid-Tower limits (320mm GPU, 165mm cooler) and 1mm over
+    expect(
+      checkGpuLengthClearance({ ...gpu, lengthMm: 320, dimensionsMm: { l: 320, w: 120, h: 45 } }, DEFAULT_CASE),
+    ).toBeNull();
+    const gpuOverBy1 = checkGpuLengthClearance(
+      { ...gpu, lengthMm: 321, dimensionsMm: { l: 321, w: 120, h: 45 } },
+      DEFAULT_CASE,
+    );
+    expect(gpuOverBy1?.severity).toBe('error');
+    expect(gpuOverBy1?.explanation).toContain('321mm');
+
+    expect(
+      checkCoolerHeightClearance({ ...cooler, dimensionsMm: { l: 120, w: 120, h: 165 } }, DEFAULT_CASE),
+    ).toBeNull();
+    const coolerOverBy1 = checkCoolerHeightClearance(
+      { ...cooler, dimensionsMm: { l: 120, w: 120, h: 166 } },
+      DEFAULT_CASE,
+    );
+    expect(coolerOverBy1?.severity).toBe('error');
+    expect(coolerOverBy1?.explanation).toContain('166mm');
+
+    // Form factor & missing I/O shield rules
+    const itx = getCaseById('case_itx_compact')!;
+    expect(checkCaseFormFactor(DEFAULT_MOTHERBOARD, DEFAULT_CASE)).toBeNull();
+    const ffIssue = checkCaseFormFactor(DEFAULT_MOTHERBOARD, itx);
+    expect(ffIssue?.severity).toBe('error');
+    expect(ffIssue?.explanation).toMatch(/Micro-ATX board, which is too large.*Mini-ITX only/i);
+    expect(
+      checkIoShield({
+        selectedCaseId: 'case_atx_mid',
+        ioShieldInstalled: false,
+        ioShieldSkippedInSandbox: true,
+        boardStatus: 'board_placed',
+        boardScrews: {},
+        psuStatus: 'not_placed',
+        installedPsuId: null,
+        psuScrews: {},
+        gpuBracketScrew: {},
+      })?.explanation,
+    ).toBe("I/O shield missing: the rear ports won't fit flush");
   });
 
-  it('checks PSU wattage capacity, headroom warning, and required power connectors', () => {
+  it('checks PSU wattage capacity at exact boundaries, headroom warning, and required power connectors', () => {
     expect(checkPsuWattage(321, psu)).toBeNull();
+    // Exact boundary at 321W draw: 320W -> error, 321W -> warning (headroom), 385W (321*1.2=385) -> pass, 384W -> warning
+    expect(checkPsuWattage(321, { ...psu, wattageW: 320 })?.severity).toBe('error');
+    expect(checkPsuWattage(321, { ...psu, wattageW: 321 })?.severity).toBe('warning');
+    expect(checkPsuWattage(321, { ...psu, wattageW: 384 })?.severity).toBe('warning');
+    expect(checkPsuWattage(321, { ...psu, wattageW: 385 })).toBeNull();
 
     const lowWattPsu = { ...psu, wattageW: 300 };
     const insufficient = checkPsuWattage(321, lowWattPsu);
@@ -95,9 +149,13 @@ describe('compatibilityEngine', () => {
     s = pressM2Flat(placePart(removeM2Screw(s).state, 'M2', 'm2').state).state;
     s = fastenM2Screw(placeM2Screw(s).state).state;
     s = seatGpuCard(placePart(toggleGpuLatch(s).state, 'PCIE', 'gpu').state).state;
-    s = placePart(s, 'PWR', 'psu').state;
 
-    const result = evaluateBuild(s, DEFAULT_MOTHERBOARD, PC_COMPONENTS, {
+    // Rule: PSU cannot be placed during the Board stage
+    const psuBlocked = placePart(s, 'CPU', 'psu');
+    expect(psuBlocked.placed).toBe(false);
+    expect(psuBlocked.state.message).toMatch(/Case stage/i);
+
+    const result = evaluateBuild(psuBlocked.state, DEFAULT_MOTHERBOARD, PC_COMPONENTS, {
       name: 'Tight Mini Tower',
       maxGpuLengthMm: 240,
       maxCoolerHeightMm: 165,

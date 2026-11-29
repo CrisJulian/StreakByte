@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MotherboardSlotData, PcComponentData } from '../../data/pcLabData';
 import type { PcBuildState, PcSlotId } from '../../types/streakbyte';
-import { DroppableSlot, StepBadge } from './DroppableSlot';
+import { DroppableSlot } from './DroppableSlot';
 import { M2ScrewSvg } from './svg/M2ScrewSvg';
 import { M2SsdSvg } from './svg/M2SsdSvg';
 
@@ -15,6 +15,8 @@ interface M2SectionProps {
   onPressM2Flat: () => void;
   onFastenM2Screw: () => void;
   onHoldActiveChange?: (active: boolean) => void;
+  onFlatHoldChange?: (progress: number) => void;
+  onScrewHoldChange?: (progress: number) => void;
 }
 
 export function M2Section({
@@ -27,8 +29,9 @@ export function M2Section({
   onPressM2Flat,
   onFastenM2Screw,
   onHoldActiveChange,
+  onFlatHoldChange,
+  onScrewHoldChange,
 }: M2SectionProps) {
-  const [m2FlatHold, setM2FlatHold] = useState(0);
   const m2FlatStartRef = useRef<number | null>(null);
   const m2FlatRafRef = useRef<number | null>(null);
   const skipNextM2ClickRef = useRef(false);
@@ -54,7 +57,7 @@ export function M2Section({
       onHoldActiveChange?.(false);
     }
     m2FlatStartRef.current = null;
-    setM2FlatHold(0);
+    onFlatHoldChange?.(0);
   };
 
   const startM2FlatHold = () => {
@@ -65,7 +68,7 @@ export function M2Section({
     const start = performance.now();
     m2FlatStartRef.current = start;
     onHoldActiveChange?.(true);
-    setM2FlatHold(0.05);
+    onFlatHoldChange?.(0.05);
 
     const tick = () => {
       if (m2FlatStartRef.current === null) return;
@@ -77,7 +80,7 @@ export function M2Section({
         onPressM2Flat();
         return;
       }
-      setM2FlatHold(progress);
+      onFlatHoldChange?.(progress);
       m2FlatRafRef.current = requestAnimationFrame(tick);
     };
     m2FlatRafRef.current = requestAnimationFrame(tick);
@@ -93,6 +96,7 @@ export function M2Section({
     }
     m2ScrewStartRef.current = null;
     setM2ScrewHold(0);
+    onScrewHoldChange?.(0);
   };
 
   const startM2ScrewHold = () => {
@@ -108,6 +112,7 @@ export function M2Section({
     m2ScrewStartRef.current = start;
     onHoldActiveChange?.(true);
     setM2ScrewHold(0.05);
+    onScrewHoldChange?.(0.05);
 
     const tick = () => {
       if (m2ScrewStartRef.current === null) return;
@@ -124,6 +129,7 @@ export function M2Section({
         return;
       }
       setM2ScrewHold(progress);
+      onScrewHoldChange?.(progress);
       m2ScrewRafRef.current = requestAnimationFrame(tick);
     };
     m2ScrewRafRef.current = requestAnimationFrame(tick);
@@ -158,7 +164,7 @@ export function M2Section({
           }
         >
           <rect
-            className="sh"
+            className="sh sh-art"
             x={m2Slot.position.x}
             y={m2Slot.position.y}
             width={m2Slot.size.w}
@@ -169,7 +175,6 @@ export function M2Section({
       <M2SsdSvg
         slot={m2Slot}
         m2State={pc.m2State}
-        holdProgress={m2FlatHold}
         onPointerDown={startM2FlatHold}
         onPointerUp={cancelM2FlatHold}
         onPointerCancel={cancelM2FlatHold}
@@ -181,14 +186,6 @@ export function M2Section({
           onPressM2Flat();
         }}
       />
-      {m2Slot.badge && (
-        <StepBadge
-          cx={m2Slot.badge.cx}
-          cy={m2Slot.badge.cy}
-          num={m2Slot.badge.num}
-          done={pc.m2}
-        />
-      )}
       {m2Slot.hotspots.standoff && (
         <M2ScrewSvg
           standoff={m2Slot.hotspots.standoff}
@@ -213,11 +210,6 @@ export function M2Section({
             }
           }}
         />
-      )}
-      {m2Slot.labelPos && (
-        <text className="lab" x={m2Slot.labelPos.x} y={m2Slot.labelPos.y}>
-          {m2Slot.label}
-        </text>
       )}
     </>
   );

@@ -1,0 +1,65 @@
+[
+  {
+    "id": "cable_atx_24",
+    "name": "24-pin ATX Cable",
+    "swatch": "#22d3ee",
+    "stroke": "#22d3ee",
+    "connectorType": "24-pin ATX",
+    "pinCount": 24,
+    "psuPort": "PSU_24PIN",
+    "targetHeader": "HEADER_24PIN"
+  },
+  {
+    "id": "cable_eps_8",
+    "name": "EPS 8-pin (CPU)",
+    "swatch": "#38bdf8",
+    "stroke": "#38bdf8",
+    "connectorType": "8-pin EPS",
+    "pinCount": 8,
+    "psuPort": "PSU_EPS",
+    "targetHeader": "HEADER_EPS"
+  },
+  {
+    "id": "cable_eps_4plus4",
+    "name": "4+4-pin EPS (CPU)",
+    "swatch": "#60a5fa",
+    "stroke": "#60a5fa",
+    "connectorType": "8-pin EPS",
+    "pinCount": 8,
+    "psuPort": "PSU_EPS",
+    "targetHeader": "HEADER_EPS",
+    "isAlternateValid": true
+  },
+  {
+    "id": "cable_pcie_8",
+    "name": "PCIe 8-pin (GPU)",
+    "swatch": "#a855f7",
+    "stroke": "#c084fc",
+    "connectorType": "8-pin PCIe",
+    "pinCount": 8,
+    "psuPort": "PSU_PCIE",
+    "targetHeader": "HEADER_PCIE"
+  },
+  {
+    "id": "cable_atx12v_4",
+    "name": "4-pin ATX12V (older)",
+    "swatch": "#f59e0b",
+    "stroke": "#f59e0b",
+    "connectorType": "4-pin ATX12V",
+    "pinCount": 4,
+    "psuPort": "PSU_EPS",
+    "targetHeader": null,
+    "isDecoy": true
+  },
+  {
+    "id": "cable_sata",
+    "name": "SATA Power Cable",
+    "swatch": "#fb923c",
+    "stroke": "#fb923c",
+    "connectorType": "SATA",
+    "pinCount": 15,
+    "psuPort": "PSU_SATA",
+    "targetHeader": null,
+    "isDecoy": true
+  }
+]

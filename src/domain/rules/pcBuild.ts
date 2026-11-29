@@ -6,14 +6,14 @@ import {
 } from '../../data/pcLabData';
 import type {
   CpuRotation,
+  PcBuildMode,
   PcBuildState,
   PcComponentId,
-  PcPartId,
   PcSlotId,
   RamSlotId,
-  RamSlotState,
 } from '../../types/streakbyte';
-import { evaluateBuild } from './compatibilityEngine';
+import { createInitialCableStates } from './cableConnections';
+import { createInitialCaseState } from './caseStage';
 import { transitionCoolerMount } from './coolerMount';
 import {
   isCpuAligned,
@@ -25,6 +25,34 @@ import {
 import { createInitialGpuState, isGpuSeated, transitionGpuSlot } from './gpuSlot';
 import { createInitialM2State, isM2Secured, transitionM2Slot } from './m2Slot';
 import {
+  DEFAULT_PASTE_THRESHOLDS,
+  PC_HINTS,
+  PC_SLOT_TO_PART,
+  PC_SUCCESS_COPY,
+  TOTAL_PC_PARTS,
+  TOTAL_PC_STEPS,
+} from './pcBuildConstants';
+import {
+  currentPcHintStep,
+  hasNextPcHint,
+  isPcHintUsedForCurrentStep,
+  nextHint,
+} from './pcBuildHints';
+import {
+  derivePcStepFlags,
+  derivePcStepWarnings,
+  installedPcPartsCount,
+  isBoardStageComplete,
+  isPcBuildComplete,
+  missingPcParts,
+  ramCount,
+  scorePcBuild,
+  seatedRamMap,
+  withDerivedEvaluation,
+  withDerivedWarnings,
+  type PcBuildScore,
+} from './pcBuildScoring';
+import {
   checkDualChannelRam,
   committedRamCount,
   createInitialRamSlots,
@@ -33,63 +61,30 @@ import {
   transitionRamSlot,
 } from './ramSlot';
 
-export const PC_SLOT_TO_PART: Record<PcSlotId, PcPartId> = {
-  CPU: 'cpu',
-  COOLER: 'cooler',
-  A1: 'ram',
-  A2: 'ram',
-  B1: 'ram',
-  B2: 'ram',
-  M2: 'm2',
-  PCIE: 'gpu',
-  PWR: 'psu',
+export {
+  PC_SLOT_TO_PART,
+  PC_HINTS,
+  PC_SUCCESS_COPY,
+  TOTAL_PC_PARTS,
+  TOTAL_PC_STEPS,
+  ramCount,
+  isBoardStageComplete,
+  derivePcStepFlags,
+  derivePcStepWarnings,
+  installedPcPartsCount,
+  isPcBuildComplete,
+  missingPcParts,
+  scorePcBuild,
+  currentPcHintStep,
+  isPcHintUsedForCurrentStep,
+  hasNextPcHint,
+  nextHint,
 };
-
-export const PC_HINTS: Record<PcPartId, string> = {
-  cpu: 'The CPU goes in the large central processor socket next to the VRM.',
-  cooler: 'The CPU cooler mounts directly on top of the installed CPU.',
-  ram: 'RAM goes in the memory slots, the four tall slots at the top.',
-  m2: 'The M.2 SSD goes in the M.2 slot under the CPU.',
-  gpu: 'The graphics card goes in the long PCIe x16 slot.',
-  psu: 'Power connects at the 24-pin connector on the right.',
-};
-
-export const PC_SUCCESS_COPY: Record<PcPartId, string> = {
-  cpu: 'CPU seated in the socket. Click the lever to lock it in place.',
-  cooler: 'CPU cooler mounted over thermal paste. Next, install dual-channel RAM.',
-  ram: 'RAM seated! Clips snapped closed.',
-  m2: 'M.2 SSD installed and secured.',
-  gpu: 'Graphics card seated in the PCIe x16 slot. Latch snapped closed.',
-  psu: '24-pin power cable connected.',
-};
-
-const DEFAULT_PASTE_THRESHOLDS = { goodMinMs: 350, tooMuchMinMs: 1100 };
-
-function withDerivedWarnings(
-  state: PcBuildState,
-  board: MotherboardData = DEFAULT_MOTHERBOARD,
-): PcBuildState {
-  const evaluation = evaluateBuild(state, board);
-  return {
-    ...state,
-    buildWarnings: evaluation.warnings.map((w) => w.explanation),
-  };
-}
-
-function seatedRamMap(
-  ramSlots: Record<RamSlotId, RamSlotState>,
-): Partial<Record<RamSlotId, boolean>> {
-  const map: Partial<Record<RamSlotId, boolean>> = {};
-  for (const id of RAM_SLOT_IDS) {
-    if (ramSlots[id] === 'seated') {
-      map[id] = true;
-    }
-  }
-  return map;
-}
+export type { PcBuildScore };
 
 export interface InitialPcStateOptions {
   initialCpuRotation?: CpuRotation;
+  buildMode?: PcBuildMode;
   rng?: () => number;
 }
 
@@ -97,6 +92,9 @@ export function createInitialPcState(options?: InitialPcStateOptions): PcBuildSt
   const cpuRotation =
     options?.initialCpuRotation ?? pickRandomMisalignedRotation(options?.rng);
   return {
+    stage: 'board',
+    buildMode: options?.buildMode ?? 'guided',
+    modeLocked: false,
     selectedPart: null,
     cpu: false,
     cpuSocketState: 'lever_down',
@@ -104,6 +102,7 @@ export function createInitialPcState(options?: InitialPcStateOptions): PcBuildSt
     installedCpuId: null,
     thermalPaste: 'none',
     cooler: false,
+    installedCoolerId: null,
     coolerWarnings: [],
     ram: {},
     ramSlots: createInitialRamSlots(),
@@ -111,7 +110,14 @@ export function createInitialPcState(options?: InitialPcStateOptions): PcBuildSt
     m2State: createInitialM2State(),
     m2Warnings: [],
     gpuState: createInitialGpuState(),
+    caseState: createInitialCaseState(),
+    cables: createInitialCableStates(),
+    cablesStepCompleted: false,
+    bootResult: null,
+    bootPassed: false,
+    failedBootStages: [],
     buildWarnings: [],
+    buildErrors: [],
     m2: false,
     gpu: false,
     psu: false,
@@ -119,6 +125,7 @@ export function createInitialPcState(options?: InitialPcStateOptions): PcBuildSt
     bad: 0,
     message: 'Lift the CPU socket lever, align the AM5 CPU, and install it.',
     hintSlots: [],
+    caseHintTargets: [],
     hintTick: 0,
     hintedStep: null,
     lastPlacedSlot: null,
@@ -126,8 +133,161 @@ export function createInitialPcState(options?: InitialPcStateOptions): PcBuildSt
   };
 }
 
-export function ramCount(pc: PcBuildState): number {
-  return Object.keys(pc.ram).length;
+export interface PlaceResult {
+  state: PcBuildState;
+  placed: boolean;
+}
+
+export function setBuildMode(pc: PcBuildState, mode: PcBuildMode): PlaceResult {
+  if (pc.modeLocked) {
+    return {
+      placed: false,
+      state: {
+        ...pc,
+        message: 'Build mode is locked once installation begins.',
+      },
+    };
+  }
+  return {
+    placed: true,
+    state: {
+      ...pc,
+      buildMode: mode,
+      message:
+        mode === 'sandbox'
+          ? 'Sandbox mode active: skips and clearance mismatches record warnings/errors without blocking.'
+          : 'Guided mode active: physical build order and case clearances are enforced.',
+    },
+  };
+}
+
+export function enterCaseStage(
+  pc: PcBuildState,
+  board: MotherboardData = DEFAULT_MOTHERBOARD,
+): PlaceResult {
+  if (pc.buildMode === 'guided' && !isBoardStageComplete(pc)) {
+    return {
+      placed: false,
+      state: {
+        ...pc,
+        message: 'Complete all 5 motherboard steps (CPU, cooler, RAM, M.2, GPU) before moving to the case stage.',
+      },
+    };
+  }
+  const next = withDerivedEvaluation(
+    {
+      ...pc,
+      stage: 'case',
+      selectedPart: null,
+      hintSlots: [],
+      caseHintTargets: [],
+      message: pc.caseState.selectedCaseId
+        ? 'Returned to the case stage.'
+        : 'Choose a PC case in the tray to place on the bench.',
+    },
+    board,
+  );
+  return { placed: true, state: next };
+}
+
+export function returnToBoardStage(pc: PcBuildState): PlaceResult {
+  if (pc.caseState.boardStatus !== 'not_placed') {
+    return {
+      placed: false,
+      state: {
+        ...pc,
+        message: 'The motherboard is already mounted inside the case and cannot return to the bench.',
+      },
+    };
+  }
+  return {
+    placed: true,
+    state: {
+      ...pc,
+      stage: 'board',
+      selectedPart: null,
+      hintSlots: [],
+      caseHintTargets: [],
+      message: 'Returned to the motherboard bench. You can swap parts before lowering the board.',
+    },
+  };
+}
+
+export function swapCooler(
+  pc: PcBuildState,
+  board: MotherboardData = DEFAULT_MOTHERBOARD,
+): PlaceResult {
+  if (pc.caseState.boardStatus !== 'not_placed') {
+    return {
+      placed: false,
+      state: {
+        ...pc,
+        message: 'Cannot swap the CPU cooler after the board is inside the case.',
+      },
+    };
+  }
+  if (!pc.cooler && pc.thermalPaste === 'none') {
+    return {
+      placed: false,
+      state: { ...pc, message: 'No CPU cooler is currently mounted to swap.' },
+    };
+  }
+  const next = withDerivedEvaluation(
+    {
+      ...pc,
+      stage: 'board',
+      cooler: false,
+      installedCoolerId: null,
+      thermalPaste: 'none',
+      coolerWarnings: [],
+      selectedPart: null,
+      hintSlots: [],
+      caseHintTargets: [],
+      hintedStep: null,
+      ok: pc.cooler ? Math.max(0, pc.ok - 1) : pc.ok,
+      message: 'Removed the CPU cooler and wiped paste clean. Apply paste and choose a cooler.',
+    },
+    board,
+  );
+  return { placed: true, state: next };
+}
+
+export function swapGpu(
+  pc: PcBuildState,
+  board: MotherboardData = DEFAULT_MOTHERBOARD,
+): PlaceResult {
+  if (pc.caseState.boardStatus !== 'not_placed') {
+    return {
+      placed: false,
+      state: {
+        ...pc,
+        message: 'Cannot swap the graphics card after the board is inside the case.',
+      },
+    };
+  }
+  if (pc.gpuState.status === 'latch_closed' || pc.gpuState.status === 'latch_open') {
+    return {
+      placed: false,
+      state: { ...pc, message: 'No graphics card is currently installed to swap.' },
+    };
+  }
+  const wasSeated = isGpuSeated(pc.gpuState);
+  const next = withDerivedEvaluation(
+    {
+      ...pc,
+      stage: 'board',
+      gpu: false,
+      gpuState: createInitialGpuState(),
+      selectedPart: null,
+      hintSlots: [],
+      caseHintTargets: [],
+      hintedStep: null,
+      ok: wasSeated ? Math.max(0, pc.ok - 1) : pc.ok,
+      message: 'Removed the graphics card and reset the PCIe x16 latch. Open the latch to install another GPU.',
+    },
+    board,
+  );
+  return { placed: true, state: next };
 }
 
 export function selectPart(pc: PcBuildState, part: PcComponentId | null): PcBuildState {
@@ -138,6 +298,29 @@ export function selectPart(pc: PcBuildState, part: PcComponentId | null): PcBuil
       'Press and hold on the CPU to dispense a pea-sized dot of thermal paste (or drag/tap to apply).';
   } else if (next === 'm2_screw') {
     message = 'Tap the M.2 standoff (or drag the screw onto it) to place the M.2 screw.';
+  } else if (next === 'case_atx_mid' || next === 'case_itx_compact') {
+    message = 'Tap the case bench (or drag the case onto it) to place the PC case.';
+  } else if (next === 'io_shield') {
+    message = 'Tap the rear I/O cutout on the case (or drag onto it) to snap the I/O shield.';
+  } else if (next === 'assembled_board') {
+    message = 'Tap the motherboard bay (or drag onto the standoffs) to lower the assembled board.';
+  } else if (next === 'board_screw') {
+    message = 'Tap a motherboard standoff (or drag the screw) to insert a mounting screw.';
+  } else if (next === 'psu' || next === 'psu_300w') {
+    message = 'Tap the PSU bay at the bottom of the case (or drag the PSU onto it).';
+  } else if (next === 'psu_screw') {
+    message = 'Tap a PSU mount hole (or drag the screw) to start a PSU screw.';
+  } else if (next === 'gpu_bracket_screw') {
+    message = 'Tap the rear GPU expansion bracket (or drag the screw) to start the bracket screw.';
+  } else if (
+    next === 'cable_atx_24' ||
+    next === 'cable_eps_8' ||
+    next === 'cable_eps_4plus4' ||
+    next === 'cable_pcie_8' ||
+    next === 'cable_atx12v_4' ||
+    next === 'cable_sata'
+  ) {
+    message = 'Tap a matching PSU port on the power supply first, then tap its header on the board.';
   } else if (next) {
     message = 'Now tap the matching slot on the board, or drag the part onto it.';
   }
@@ -162,11 +345,6 @@ export function rotateCpuPart(pc: PcBuildState): PcBuildState {
   };
 }
 
-export interface PlaceResult {
-  state: PcBuildState;
-  placed: boolean;
-}
-
 export function toggleCpuLever(pc: PcBuildState): PlaceResult {
   const { nextState, error } = transitionCpuSocket(pc.cpuSocketState, {
     type: 'TOGGLE_LEVER',
@@ -188,6 +366,7 @@ export function toggleCpuLever(pc: PcBuildState): PlaceResult {
 
   const nextPc: PcBuildState = {
     ...pc,
+    modeLocked: true,
     cpuSocketState: nextState,
     cpu: locked,
     ok: locked ? pc.ok + 1 : pc.ok,
@@ -198,7 +377,7 @@ export function toggleCpuLever(pc: PcBuildState): PlaceResult {
   return {
     placed: true,
     state: stepChanged
-      ? { ...nextPc, hintSlots: [], hintedStep: null }
+      ? { ...nextPc, hintSlots: [], caseHintTargets: [], hintedStep: null }
       : nextPc,
   };
 }
@@ -238,6 +417,7 @@ export function applyThermalPaste(
   const next = withDerivedWarnings(
     {
       ...pc,
+      modeLocked: true,
       thermalPaste: res.nextState.paste,
       coolerWarnings,
       selectedPart: pc.selectedPart === 'thermal_paste' ? null : pc.selectedPart,
@@ -287,6 +467,7 @@ export function toggleRamClips(pc: PcBuildState, slotId: RamSlotId): PlaceResult
     placed: true,
     state: {
       ...pc,
+      modeLocked: true,
       ramSlots: nextRamSlots,
       message:
         res.nextState === 'clips_open'
@@ -317,6 +498,7 @@ export function seatRamStick(
   const nextState = withDerivedWarnings(
     {
       ...pc,
+      modeLocked: true,
       ramSlots: nextRamSlots,
       ram: nextRam,
       ramWarnings,
@@ -336,7 +518,7 @@ export function seatRamStick(
   return {
     placed: true,
     state: stepChanged
-      ? { ...nextState, hintSlots: [], hintedStep: null }
+      ? { ...nextState, hintSlots: [], caseHintTargets: [], hintedStep: null }
       : nextState,
   };
 }
@@ -353,6 +535,7 @@ export function removeM2Screw(pc: PcBuildState): PlaceResult {
     placed: true,
     state: {
       ...pc,
+      modeLocked: true,
       m2State: res.nextState,
       message: 'M.2 screw removed and moved to Loose screws. Now insert the NVMe M.2 SSD.',
     },
@@ -373,6 +556,7 @@ export function pressM2Flat(
   const next = withDerivedWarnings(
     {
       ...pc,
+      modeLocked: true,
       m2State: res.nextState,
       m2Warnings: res.warnings ?? [],
       lastPlacedSlot: 'M2',
@@ -399,6 +583,7 @@ export function placeM2Screw(
   const next = withDerivedWarnings(
     {
       ...pc,
+      modeLocked: true,
       m2State: res.nextState,
       m2Warnings: res.warnings ?? [],
       selectedPart: pc.selectedPart === 'm2_screw' ? null : pc.selectedPart,
@@ -423,6 +608,7 @@ export function fastenM2Screw(
   const nextState = withDerivedWarnings(
     {
       ...pc,
+      modeLocked: true,
       m2State: res.nextState,
       m2: isM2Secured(res.nextState),
       m2Warnings: res.warnings ?? [],
@@ -438,7 +624,7 @@ export function fastenM2Screw(
   return {
     placed: true,
     state: stepChanged
-      ? { ...nextState, hintSlots: [], hintedStep: null }
+      ? { ...nextState, hintSlots: [], caseHintTargets: [], hintedStep: null }
       : nextState,
   };
 }
@@ -455,6 +641,7 @@ export function toggleGpuLatch(pc: PcBuildState): PlaceResult {
     placed: true,
     state: {
       ...pc,
+      modeLocked: true,
       gpuState: res.nextState,
       message:
         res.nextState.status === 'latch_open'
@@ -478,6 +665,7 @@ export function seatGpuCard(
   const nextState = withDerivedWarnings(
     {
       ...pc,
+      modeLocked: true,
       gpuState: res.nextState,
       gpu: isGpuSeated(res.nextState),
       ok: pc.ok + 1,
@@ -492,12 +680,12 @@ export function seatGpuCard(
   return {
     placed: true,
     state: stepChanged
-      ? { ...nextState, hintSlots: [], hintedStep: null }
+      ? { ...nextState, hintSlots: [], caseHintTargets: [], hintedStep: null }
       : nextState,
   };
 }
 
-/** Pure version of "drop a part on a slot". Returns the next state and whether it was accepted. */
+/** Pure version of "drop a part on a board slot". Returns next state and whether it was accepted. */
 export function placePart(
   pc: PcBuildState,
   slotId: PcSlotId,
@@ -506,7 +694,6 @@ export function placePart(
 ): PlaceResult {
   const isRamSlot = (RAM_SLOT_IDS as readonly string[]).includes(slotId);
 
-  // Tapping an unseated RAM stick in its slot seats it without requiring a tray selection.
   if (
     !draggedPart &&
     isRamSlot &&
@@ -516,7 +703,6 @@ export function placePart(
     return seatRamStick(pc, slotId as RamSlotId, board);
   }
 
-  // Tapping an angled M.2 SSD presses it down flat over the standoff.
   if (
     !draggedPart &&
     slotId === 'M2' &&
@@ -526,12 +712,14 @@ export function placePart(
     return pressM2Flat(pc, board);
   }
 
-  // Tapping an unseated GPU in the PCIe slot seats it without requiring a tray selection.
   if (
     !draggedPart &&
     slotId === 'PCIE' &&
     pc.gpuState.status === 'placed_unseated' &&
-    (!pc.selectedPart || pc.selectedPart === 'gpu' || pc.selectedPart === 'gpu_capture_x1')
+    (!pc.selectedPart ||
+      pc.selectedPart === 'gpu' ||
+      pc.selectedPart === 'gpu_capture_x1' ||
+      pc.selectedPart === 'gpu_long_x16')
   ) {
     return seatGpuCard(pc, board);
   }
@@ -551,7 +739,17 @@ export function placePart(
     return { placed: false, state: pc };
   }
 
-  // Thermal paste applies on top of the locked CPU (CPU or COOLER hotspot).
+  if (component.type === 'psu' || slot.accepts === 'psu') {
+    return {
+      placed: false,
+      state: {
+        ...pc,
+        bad: pc.bad + 1,
+        message: 'The power supply installs inside the PC case during the Case stage.',
+      },
+    };
+  }
+
   if (component.type === 'paste') {
     if (slotId !== 'COOLER' && slotId !== 'CPU') {
       return {
@@ -566,7 +764,6 @@ export function placePart(
     return applyThermalPaste(pc, undefined, board);
   }
 
-  // M.2 screw places only on the M.2 standoff.
   if (component.type === 'screw') {
     if (slotId !== 'M2') {
       return {
@@ -581,7 +778,6 @@ export function placePart(
     return placeM2Screw(pc, board);
   }
 
-  // Cooler cannot mount until the CPU socket is locked (whether dropped on CPU or COOLER hotspot).
   if (component.type === 'cooler' && (slotId === 'COOLER' || slotId === 'CPU')) {
     const coolerSlot = getSlotBySlotId(board, 'COOLER') ?? slot;
     const res = transitionCoolerMount(
@@ -608,7 +804,9 @@ export function placePart(
     const nextState = withDerivedWarnings(
       {
         ...pc,
+        modeLocked: true,
         cooler: true,
+        installedCoolerId: component.id,
         coolerWarnings,
         ok: pc.ok + 1,
         selectedPart: pc.selectedPart === componentId ? null : pc.selectedPart,
@@ -625,7 +823,9 @@ export function placePart(
     const stepChanged = currentPcHintStep(nextState) !== pc.hintedStep;
     return {
       placed: true,
-      state: stepChanged ? { ...nextState, hintSlots: [], hintedStep: null } : nextState,
+      state: stepChanged
+        ? { ...nextState, hintSlots: [], caseHintTargets: [], hintedStep: null }
+        : nextState,
     };
   }
 
@@ -635,7 +835,7 @@ export function placePart(
       state: {
         ...pc,
         bad: pc.bad + 1,
-        message: `Not there. ${PC_HINTS[component.type]}`,
+        message: `Not there. ${PC_HINTS[component.type as keyof typeof PC_HINTS] ?? 'Check the matching slot.'}`,
       },
     };
   }
@@ -670,6 +870,7 @@ export function placePart(
       placed: true,
       state: {
         ...pc,
+        modeLocked: true,
         cpuSocketState: res.nextState,
         cpu: isCpuLocked(res.nextState),
         installedCpuId: component.id,
@@ -713,6 +914,7 @@ export function placePart(
       placed: true,
       state: {
         ...pc,
+        modeLocked: true,
         ramSlots: nextRamSlots,
         selectedPart:
           nextCommitted >= 2 && pc.selectedPart === componentId ? null : pc.selectedPart,
@@ -748,6 +950,7 @@ export function placePart(
       placed: true,
       state: {
         ...pc,
+        modeLocked: true,
         m2State: res.nextState,
         selectedPart: pc.selectedPart === componentId ? null : pc.selectedPart,
         lastPlacedSlot: 'M2',
@@ -783,6 +986,7 @@ export function placePart(
       state: withDerivedWarnings(
         {
           ...pc,
+          modeLocked: true,
           gpuState: res.nextState,
           gpu: isGpuSeated(res.nextState),
           selectedPart: pc.selectedPart === componentId ? null : pc.selectedPart,
@@ -795,202 +999,5 @@ export function placePart(
     };
   }
 
-  const want = slot.accepts;
-  const alreadyFilled = pc.psu;
-
-  if (alreadyFilled) {
-    return {
-      placed: false,
-      state: { ...pc, message: 'That slot already has a part installed.' },
-    };
-  }
-
-  const nextState: PcBuildState = {
-    ...pc,
-    psu: true,
-    ok: pc.ok + 1,
-    selectedPart: pc.selectedPart === componentId ? null : pc.selectedPart,
-    lastPlacedSlot: slotId,
-    lastPlacedTick: pc.lastPlacedTick + 1,
-    message: PC_SUCCESS_COPY[want],
-  };
-
-  const stepChanged = currentPcHintStep(nextState) !== pc.hintedStep;
-
-  return {
-    placed: true,
-    state: stepChanged
-      ? {
-          ...nextState,
-          hintSlots: [],
-          hintedStep: null,
-        }
-      : nextState,
-  };
-}
-
-/** Returns total installed required PC build parts out of 7 (CPU, cooler, 2 RAM, M.2, GPU, PSU). */
-export const TOTAL_PC_PARTS = 7;
-
-export function installedPcPartsCount(pc: PcBuildState): number {
-  return (
-    (pc.cpu ? 1 : 0) +
-    (pc.cooler ? 1 : 0) +
-    ramCount(pc) +
-    (pc.m2 ? 1 : 0) +
-    (pc.gpu ? 1 : 0) +
-    (pc.psu ? 1 : 0)
-  );
-}
-
-/** Returns true once all 7 required PC build parts are installed. */
-export function isPcBuildComplete(pc: PcBuildState): boolean {
-  return pc.cpu && pc.cooler && ramCount(pc) >= 2 && pc.m2 && pc.gpu && pc.psu;
-}
-
-/** Lists human-readable names of required PC build parts that are still missing. */
-export function missingPcParts(pc: PcBuildState): string[] {
-  const missing: string[] = [];
-  if (!pc.cpu) missing.push('CPU');
-  if (!pc.cooler) missing.push('CPU cooler');
-  if (ramCount(pc) < 2) missing.push(ramCount(pc) === 0 ? '2 RAM sticks' : '1 more RAM stick');
-  if (!pc.m2) missing.push('M.2 SSD');
-  if (!pc.gpu) missing.push('Graphics card');
-  if (!pc.psu) missing.push('Power supply');
-  return missing;
-}
-
-/** Returns the active next build step needing action, or null when all parts are installed. */
-export function currentPcHintStep(pc: PcBuildState): PcPartId | null {
-  if (!pc.cpu) return 'cpu';
-  if (!pc.cooler) return 'cooler';
-  if (ramCount(pc) < 2) return 'ram';
-  if (!pc.m2) return 'm2';
-  if (!pc.gpu) return 'gpu';
-  if (!pc.psu) return 'psu';
-  return null;
-}
-
-/** Returns true if a hint was already purchased for the current incomplete step. */
-export function isPcHintUsedForCurrentStep(pc: PcBuildState): boolean {
-  const step = currentPcHintStep(pc);
-  return step !== null && pc.hintedStep === step;
-}
-
-/** Returns true when at least one required build step remains and hasn't been hinted yet. */
-export function hasNextPcHint(pc: PcBuildState): boolean {
-  const step = currentPcHintStep(pc);
-  return step !== null && pc.hintedStep !== step;
-}
-
-/** Next hint: points at the first step the learner hasn't finished. */
-export function nextHint(pc: PcBuildState): PcBuildState {
-  const bump = pc.hintTick + 1;
-  const step = currentPcHintStep(pc);
-  if (step === 'cpu') {
-    const cpuHint =
-      pc.cpuSocketState === 'lever_down'
-        ? 'Install the CPU. Lift the socket lever first, then place the AM5 CPU.'
-        : pc.cpuSocketState === 'lever_up'
-          ? isCpuAligned(pc.cpuRotation, 0)
-            ? `Install the CPU. Place the AM5 CPU in the open socket. ${PC_HINTS.cpu}`
-            : 'Install the CPU. Rotate the AM5 CPU so its corner triangle matches the socket, then place it.'
-          : 'Install the CPU. Click the socket lever to lock the CPU in place.';
-    return {
-      ...pc,
-      message: cpuHint,
-      hintSlots: ['CPU'],
-      hintTick: bump,
-      hintedStep: step,
-    };
-  }
-  if (step === 'cooler') {
-    const coolerHint =
-      pc.thermalPaste === 'none'
-        ? 'Mount the CPU cooler. Apply a pea-sized dot of thermal paste on the locked CPU, then mount the AM5 cooler.'
-        : `Mount the CPU cooler. ${PC_HINTS.cooler}`;
-    return {
-      ...pc,
-      message: coolerHint,
-      hintSlots: ['COOLER'],
-      hintTick: bump,
-      hintedStep: step,
-    };
-  }
-  if (step === 'ram') {
-    const unseated = RAM_SLOT_IDS.filter((id) => pc.ramSlots[id] === 'placed_unseated');
-    const ramHint =
-      unseated.length > 0
-        ? `Press the DDR5 RAM stick in ${unseated.join(' and ')} to seat it until the clips click. Use A2 and B2 for dual-channel.`
-        : `Insert the RAM. ${PC_HINTS.ram} Open clips first, then use A2 and B2 for dual-channel.`;
-    return {
-      ...pc,
-      message: ramHint,
-      hintSlots: ['A2', 'B2'],
-      hintTick: bump,
-      hintedStep: step,
-    };
-  }
-  if (step === 'm2') {
-    const { status, screwLocation } = pc.m2State;
-    const m2Hint =
-      status === 'screw_installed'
-        ? 'Install the M.2 SSD. Press and hold the M.2 screw to remove it first.'
-        : status === 'screw_removed'
-          ? `Install the M.2 SSD. ${PC_HINTS.m2}`
-          : status === 'ssd_angled'
-            ? 'Press the angled M.2 SSD down flat over the standoff.'
-            : screwLocation === 'tray'
-              ? 'Drag or tap the M.2 screw from Loose screws onto the M.2 standoff.'
-              : 'Press and hold the M.2 screw on the standoff to fasten the SSD.';
-    return {
-      ...pc,
-      message: m2Hint,
-      hintSlots: ['M2'],
-      hintTick: bump,
-      hintedStep: step,
-    };
-  }
-  if (step === 'gpu') {
-    const { status } = pc.gpuState;
-    const gpuHint =
-      status === 'latch_closed'
-        ? 'Install the GPU. Open the PCIe x16 latch at the right end of the slot first.'
-        : status === 'latch_open'
-          ? `Install the GPU. ${PC_HINTS.gpu}`
-          : 'Press the placed graphics card down to seat it until the PCIe latch snaps closed.';
-    return {
-      ...pc,
-      message: gpuHint,
-      hintSlots: ['PCIE'],
-      hintTick: bump,
-      hintedStep: step,
-    };
-  }
-  if (step === 'psu') {
-    return {
-      ...pc,
-      message: `Connect the power cables. ${PC_HINTS.psu}`,
-      hintSlots: ['PWR'],
-      hintTick: bump,
-      hintedStep: step,
-    };
-  }
-  return { ...pc, message: 'All parts are installed. Press Check build.', hintSlots: [], hintedStep: null };
-}
-
-export interface PcBuildScore {
-  accuracyPct: number;
-  missedDualChannel: boolean;
-  usedRamSlots: string;
-}
-
-export function scorePcBuild(pc: PcBuildState): PcBuildScore {
-  const missedDualChannel = !(pc.ram.A2 && pc.ram.B2);
-  const usedRamSlots = Object.keys(pc.ram).sort().join(' and ') || 'A1 and B1';
-  const accuracyPct =
-    pc.ok + pc.bad > 0
-      ? Math.round((pc.ok / (pc.ok + pc.bad + (missedDualChannel ? 1 : 0))) * 100)
-      : 0;
-  return { accuracyPct, missedDualChannel, usedRamSlots };
+  return { placed: false, state: pc };
 }

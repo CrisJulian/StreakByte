@@ -17,7 +17,7 @@ describe('Interactive Labs (PcBuildLab & NetworkBuildLab)', () => {
     render(<LessonPlayerView />);
 
     expect(screen.getByRole('heading', { name: 'Build a PC' })).toBeInTheDocument();
-    expect(screen.getByText('Step 1 of 6')).toBeInTheDocument();
+    expect(screen.getByText('Step 1 of 12')).toBeInTheDocument();
 
     const tray = screen.getByRole('group', { name: 'Parts tray' });
     const cpuButton = within(tray).getByRole('button', { name: 'CPU (AM5)' });
@@ -30,7 +30,6 @@ describe('Interactive Labs (PcBuildLab & NetworkBuildLab)', () => {
     const m2Button = within(tray).getByRole('button', { name: 'NVMe M.2 SSD (2280)' });
     const decoySataButton = within(tray).getByRole('button', { name: '2.5" SATA SSD' });
     const gpuButton = within(tray).getByRole('button', { name: 'Graphics card' });
-    const psuButton = within(tray).getByRole('button', { name: 'Power supply' });
     expect(ramButton).toHaveAttribute('aria-roledescription', 'draggable');
 
     // Debug overlay is off by default and toggles on/off
@@ -40,10 +39,10 @@ describe('Interactive Labs (PcBuildLab & NetworkBuildLab)', () => {
     await user.click(screen.getByRole('button', { name: /Debug ON/i }));
     expect(screen.queryByTestId('pc-debug-overlay')).not.toBeInTheDocument();
 
-    // Trying to submit with 0/7 parts installed refuses completion and lists missing parts
-    await user.click(screen.getByRole('button', { name: /Check build \(0\/7\)/i }));
+    // Trying to submit with 0/12 steps completed refuses completion and lists missing steps
+    await user.click(screen.getByRole('button', { name: /Check build \(0\/12\)/i }));
     expect(useStreakByteStore.getState().view).toBe('lesson');
-    expect(screen.getByText(/Build incomplete \(0\/7 parts installed\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Build incomplete \(0\/12 steps completed\)/i)).toBeInTheDocument();
 
     // Mounting cooler on unrelated slot fails with placement hint
     await user.click(coolerButton);
@@ -79,15 +78,15 @@ describe('Interactive Labs (PcBuildLab & NetworkBuildLab)', () => {
 
     // Place aligned AM5 CPU -> seated, cooler still blocked until lever is locked
     await user.click(screen.getByRole('button', { name: 'CPU socket' }));
-    expect(screen.getByText('Step 1 of 6')).toBeInTheDocument();
+    expect(screen.getByText('Step 1 of 12')).toBeInTheDocument();
 
     await user.click(coolerButton);
     await user.click(screen.getByRole('button', { name: 'CPU socket' }));
     expect(screen.getByText('Lock the CPU first.')).toBeInTheDocument();
 
-    // Lock lever -> Step 1 complete -> Step 2 of 6 active
+    // Lock lever -> Step 1 complete -> Step 2 of 12 active
     await user.click(screen.getByRole('button', { name: 'Lock CPU socket lever' }));
-    expect(screen.getByText('Step 2 of 6')).toBeInTheDocument();
+    expect(screen.getByText('Step 2 of 12')).toBeInTheDocument();
 
     // Apply thermal paste (too little from quick click -> warning shown), wipe, then reapply via keyboard Enter (good)
     await user.click(pasteButton);
@@ -109,7 +108,7 @@ describe('Interactive Labs (PcBuildLab & NetworkBuildLab)', () => {
 
     await user.click(coolerButton);
     await user.click(coolerMount);
-    expect(screen.getByText('Step 3 of 6')).toBeInTheDocument();
+    expect(screen.getByText('Step 3 of 12')).toBeInTheDocument();
 
     // Wrong slot attempt: select GPU then tap RAM slot A1
     await user.click(gpuButton);
@@ -158,7 +157,7 @@ describe('Interactive Labs (PcBuildLab & NetworkBuildLab)', () => {
     await user.click(screen.getByRole('button', { name: 'RAM slot B2' }));
     expect(within(tray).getByRole('button', { name: /DDR5 RAM installed/i })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'RAM slot B2' }));
-    expect(screen.getByText('Step 4 of 6')).toBeInTheDocument();
+    expect(screen.getByText('Step 4 of 12')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Hint · 25 XP/i })).not.toBeDisabled();
 
     // Step 4: M.2 screw removal -> SATA decoy rejection -> NVMe angled -> flat warning -> screw place & fasten
@@ -179,7 +178,7 @@ describe('Interactive Labs (PcBuildLab & NetworkBuildLab)', () => {
     await user.click(m2Button);
     await user.click(screen.getByRole('button', { name: 'M.2 SSD slot' }));
     expect(screen.getByTestId('m2-press-cue')).toHaveTextContent('Press flat');
-    expect(screen.getByText('Step 4 of 6')).toBeInTheDocument();
+    expect(screen.getByText('Step 4 of 12')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'M.2 SSD slot' }));
     expect(screen.getByRole('note', { name: 'Build warnings' })).toHaveTextContent(
@@ -193,9 +192,9 @@ describe('Interactive Labs (PcBuildLab & NetworkBuildLab)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Fasten M.2 screw' }));
     expect(screen.queryByRole('note', { name: 'Build warnings' })).not.toBeInTheDocument();
-    expect(screen.getByText('Step 5 of 6')).toBeInTheDocument();
+    expect(screen.getByText('Step 5 of 12')).toBeInTheDocument();
 
-    // Step 5: GPU latch open -> decoy PCIe x1 rejected -> place GPU -> press to seat -> Step 6 PSU
+    // Step 5: GPU latch open -> decoy PCIe x1 rejected -> place GPU -> press to seat -> Case transition
     const decoyCaptureBtn = within(tray).getByRole('button', {
       name: 'Capture card (PCIe x1)',
     });
@@ -212,17 +211,101 @@ describe('Interactive Labs (PcBuildLab & NetworkBuildLab)', () => {
     await user.click(screen.getByRole('button', { name: 'PCIe x16 graphics card slot' }));
     expect(screen.getByTestId('gpu-press-cue')).toHaveTextContent('Press to seat');
     await user.click(document.getElementById('gpu-card-installed')!);
-    expect(screen.getByText('Step 6 of 6')).toBeInTheDocument();
+    expect(screen.getByText('Step 6 of 12')).toBeInTheDocument();
 
-    await user.click(psuButton);
-    await user.click(screen.getByRole('button', { name: '24-pin power connector' }));
+    // Enter Case stage
+    await user.click(screen.getByRole('button', { name: 'Install the board in the case' }));
+    const caseTray = screen.getByRole('group', { name: 'Parts tray' });
 
-    // Check build transitions to complete view once all 7 parts are installed
-    await user.click(screen.getByRole('button', { name: 'Check build' }));
+    // Mini-ITX decoy rejected, ATX Mid-Tower accepted
+    await user.click(within(caseTray).getByRole('button', { name: 'Compact Mini-ITX Case' }));
+    await user.click(screen.getByRole('button', { name: 'PC case bench' }));
+    expect(screen.getByText(/Micro-ATX board, which is too large/i)).toBeInTheDocument();
+
+    await user.click(within(caseTray).getByRole('button', { name: 'ATX Mid-Tower Case' }));
+    await user.click(screen.getByRole('button', { name: 'PC case bench' }));
+    expect(screen.getByText('Step 7 of 12')).toBeInTheDocument();
+
+    // Fit Rear I/O shield, lower board, fasten 4 board screws
+    await user.click(within(caseTray).getByRole('button', { name: 'Rear I/O shield' }));
+    await user.click(screen.getByRole('button', { name: 'Rear I/O shield cutout' }));
+    expect(screen.getByText('Step 8 of 12')).toBeInTheDocument();
+
+    await user.click(within(caseTray).getByRole('button', { name: 'Assembled AM5 board' }));
+    await user.click(screen.getByRole('button', { name: 'Motherboard standoffs bay' }));
+
+    for (let i = 1; i <= 4; i += 1) {
+      await user.click(
+        within(looseScrewsTray).getByRole('button', { name: /Motherboard screw/i }),
+      );
+      await user.click(screen.getByRole('button', { name: 'Motherboard standoffs bay' }));
+      await user.click(
+        screen.getByRole('button', { name: `Fasten motherboard screw mb_screw_${i}` }),
+      );
+    }
+    expect(screen.getByText('Step 9 of 12')).toBeInTheDocument();
+
+    // Decoy 300W PSU rejected in Guided; 650W Modular PSU + 2 PSU screws
+    await user.click(within(caseTray).getByRole('button', { name: '300W Budget PSU' }));
+    await user.click(screen.getByRole('button', { name: 'PSU mount bay' }));
+    expect(screen.getByText(/321W.*300W/i)).toBeInTheDocument();
+
+    await user.click(within(caseTray).getByRole('button', { name: '650W Modular PSU' }));
+    await user.click(screen.getByRole('button', { name: 'PSU mount bay' }));
+    for (let i = 1; i <= 2; i += 1) {
+      await user.click(within(looseScrewsTray).getByRole('button', { name: /PSU screw/i }));
+      await user.click(screen.getByRole('button', { name: 'PSU mount bay' }));
+      await user.click(screen.getByRole('button', { name: `Fasten PSU screw psu_screw_${i}` }));
+    }
+    expect(screen.getByText('Step 10 of 12')).toBeInTheDocument();
+
+    // GPU rear bracket screw -> Step 11 of 12 (Connect power cables)
+    await user.click(within(looseScrewsTray).getByRole('button', { name: 'GPU bracket screw' }));
+    await user.click(screen.getByRole('button', { name: 'GPU rear expansion bracket' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Fasten GPU bracket screw gpu_screw_1' }),
+    );
+    expect(screen.getByText('Step 11 of 12')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Power on' })).toBeDisabled();
+
+    // Step 11: Wrong cable rejections + valid alternate 4+4-pin EPS + 24-pin + PCIe 8-pin
+    await user.click(within(caseTray).getByRole('button', { name: 'PCIe 8-pin (GPU)' }));
+    await user.click(screen.getByRole('button', { name: 'PSU PCIe VGA port' }));
+    await user.click(screen.getByRole('button', { name: 'CPU 8-pin EPS header' }));
+    expect(screen.getByText(/different \+12V and ground pin wiring/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'GPU 8-pin PCIe power header' }));
+
+    await user.click(within(caseTray).getByRole('button', { name: '4-pin ATX12V (older)' }));
+    await user.click(screen.getByRole('button', { name: 'PSU CPU EPS port' }));
+    await user.click(screen.getByRole('button', { name: 'CPU 8-pin EPS header' }));
+    expect(screen.getByText(/full 8-pin connection/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Unplug 4-pin ATX12V (older)' }));
+
+    await user.click(within(caseTray).getByRole('button', { name: '4+4-pin EPS (CPU)' }));
+    await user.click(screen.getByRole('button', { name: 'PSU CPU EPS port' }));
+    await user.click(screen.getByRole('button', { name: 'CPU 8-pin EPS header' }));
+
+    await user.click(within(caseTray).getByRole('button', { name: '24-pin ATX Cable' }));
+    await user.click(screen.getByRole('button', { name: 'PSU 24-pin ATX port' }));
+    await user.click(screen.getByRole('button', { name: '24-pin ATX header' }));
+    expect(screen.getByText('Step 12 of 12')).toBeInTheDocument();
+
+    // Step 12: Power on -> POST & Boot monitor -> Continue to summary -> 12 / 12
+    const powerOnBtn = screen.getByRole('button', { name: 'Power on' });
+    expect(powerOnBtn).not.toBeDisabled();
+    await user.click(powerOnBtn);
+    const bootMonitor = screen.getByRole('region', { name: 'POST & Boot monitor' });
+    expect(bootMonitor).toHaveTextContent(/POST OK/i);
+    expect(screen.getByText('All steps done')).toBeInTheDocument();
+
+    await user.click(within(bootMonitor).getByRole('button', { name: 'Continue to summary' }));
     expect(useStreakByteStore.getState().view).toBe('complete');
-    expect(useStreakByteStore.getState().completion?.partsValue).toBe('7 / 7');
+    expect(useStreakByteStore.getState().completion?.partsValue).toBe('12 / 12');
     expect(useStreakByteStore.getState().completion?.review[0][1]).toBe('Slots A2 and B2 matched');
-  }, 15000);
+    expect(
+      useStreakByteStore.getState().completion?.review.some(([k]) => k === 'POST & thermals'),
+    ).toBe(true);
+  }, 35000);
 
   it('supports placing 4 devices, wiring WAN & LAN cables, configuring IPs, running ping, and finishing NetworkBuildLab', async () => {
     const user = userEvent.setup();

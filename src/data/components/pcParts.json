@@ -1,6 +1,7 @@
 [
   {
     "id": "cpu_am5",
+    "stage": "board",
     "type": "cpu",
     "name": "CPU (AM5)",
     "installedLabel": "CPU installed",
@@ -13,6 +14,7 @@
   },
   {
     "id": "cpu_lga1700",
+    "stage": "board",
     "type": "cpu",
     "name": "CPU (LGA1700)",
     "installedLabel": "CPU installed",
@@ -26,6 +28,7 @@
   },
   {
     "id": "thermal_paste",
+    "stage": "board",
     "type": "paste",
     "name": "Thermal paste",
     "installedLabel": "Paste applied",
@@ -35,6 +38,7 @@
   },
   {
     "id": "cooler",
+    "stage": "board",
     "type": "cooler",
     "name": "CPU cooler (AM5)",
     "installedLabel": "Cooler installed",
@@ -52,6 +56,7 @@
   },
   {
     "id": "cooler_lga1700",
+    "stage": "board",
     "type": "cooler",
     "name": "CPU cooler (LGA1700)",
     "installedLabel": "Cooler installed",
@@ -69,7 +74,27 @@
     "isDecoy": true
   },
   {
+    "id": "cooler_tall_am5",
+    "stage": "board",
+    "type": "cooler",
+    "name": "Tower Cooler 175mm (AM5)",
+    "installedLabel": "Cooler installed (175mm)",
+    "swatch": "#f59e0b",
+    "socket": "AM5",
+    "dimensionsMm": {
+      "l": 130,
+      "w": 125,
+      "h": 175
+    },
+    "powerDrawW": 6,
+    "requiredConnectors": [
+      "CPU_FAN"
+    ],
+    "isDecoy": true
+  },
+  {
     "id": "ram",
+    "stage": "board",
     "type": "ram",
     "name": "DDR5 RAM stick",
     "installedLabel": "DDR5 RAM installed",
@@ -81,6 +106,7 @@
   },
   {
     "id": "ram_ddr4",
+    "stage": "board",
     "type": "ram",
     "name": "DDR4 RAM stick",
     "installedLabel": "DDR4 RAM",
@@ -93,6 +119,7 @@
   },
   {
     "id": "m2",
+    "stage": "board",
     "type": "m2",
     "name": "NVMe M.2 SSD (2280)",
     "installedLabel": "M.2 installed",
@@ -104,6 +131,7 @@
   },
   {
     "id": "ssd_sata",
+    "stage": "board",
     "type": "m2",
     "name": "2.5\" SATA SSD",
     "installedLabel": "SATA SSD",
@@ -119,6 +147,7 @@
   },
   {
     "id": "m2_screw",
+    "stage": "board",
     "type": "screw",
     "name": "M.2 screw",
     "installedLabel": "Screw installed",
@@ -129,6 +158,7 @@
   },
   {
     "id": "gpu",
+    "stage": "board",
     "type": "gpu",
     "name": "Graphics card",
     "installedLabel": "GPU installed",
@@ -138,6 +168,8 @@
     "slotWidth": 2.5,
     "pcieGen": 4,
     "lanes": 16,
+    "fanCount": 2,
+    "powerHeaderCount": 1,
     "tdpW": 200,
     "dimensionsMm": {
       "l": 260,
@@ -151,6 +183,7 @@
   },
   {
     "id": "gpu_capture_x1",
+    "stage": "board",
     "type": "gpu",
     "name": "Capture card (PCIe x1)",
     "installedLabel": "Capture card",
@@ -160,16 +193,45 @@
     "slotWidth": 1,
     "pcieGen": 3,
     "lanes": 1,
+    "fanCount": 0,
+    "powerHeaderCount": 0,
     "tdpW": 15,
     "powerDrawW": 15,
     "requiredConnectors": [],
     "isDecoy": true
   },
   {
+    "id": "gpu_long_x16",
+    "stage": "board",
+    "type": "gpu",
+    "name": "Triple-Fan GPU 340mm",
+    "installedLabel": "GPU installed (340mm)",
+    "swatch": "#f59e0b",
+    "formFactor": "Triple-slot PCIe x16",
+    "lengthMm": 340,
+    "slotWidth": 3,
+    "pcieGen": 4,
+    "lanes": 16,
+    "fanCount": 3,
+    "powerHeaderCount": 2,
+    "tdpW": 220,
+    "dimensionsMm": {
+      "l": 340,
+      "w": 135,
+      "h": 55
+    },
+    "powerDrawW": 220,
+    "requiredConnectors": [
+      "8-pin PCIe"
+    ],
+    "isDecoy": true
+  },
+  {
     "id": "psu",
+    "stage": "case",
     "type": "psu",
-    "name": "Power supply",
-    "installedLabel": "Power installed",
+    "name": "650W Modular PSU",
+    "installedLabel": "650W PSU placed",
     "swatch": "#22d3ee",
     "formFactor": "ATX",
     "wattageW": 650,
@@ -178,7 +240,81 @@
     "providedConnectors": [
       "24-pin ATX",
       "8-pin EPS",
-      "8-pin PCIe"
+      "8-pin PCIe",
+      "SATA"
     ]
+  },
+  {
+    "id": "psu_300w",
+    "stage": "case",
+    "type": "psu",
+    "name": "300W Budget PSU",
+    "installedLabel": "300W PSU placed",
+    "swatch": "#f59e0b",
+    "formFactor": "ATX",
+    "wattageW": 300,
+    "powerDrawW": 0,
+    "requiredConnectors": [],
+    "providedConnectors": [
+      "24-pin ATX",
+      "8-pin EPS",
+      "8-pin PCIe",
+      "SATA"
+    ],
+    "isDecoy": true
+  },
+  {
+    "id": "io_shield",
+    "stage": "case",
+    "type": "io_shield",
+    "name": "Rear I/O shield",
+    "installedLabel": "I/O shield fitted",
+    "swatch": "#94a3b8",
+    "powerDrawW": 0,
+    "requiredConnectors": []
+  },
+  {
+    "id": "assembled_board",
+    "stage": "case",
+    "type": "board_assembly",
+    "name": "Assembled AM5 board",
+    "installedLabel": "Board seated",
+    "swatch": "#10b981",
+    "formFactor": "Micro-ATX",
+    "powerDrawW": 0,
+    "requiredConnectors": []
+  },
+  {
+    "id": "board_screw",
+    "stage": "case",
+    "type": "case_screw",
+    "name": "Motherboard screw",
+    "installedLabel": "Screw fastened",
+    "swatch": "#cbd5e1",
+    "formFactor": "#6-32",
+    "powerDrawW": 0,
+    "requiredConnectors": []
+  },
+  {
+    "id": "psu_screw",
+    "stage": "case",
+    "type": "case_screw",
+    "name": "PSU screw",
+    "installedLabel": "Screw fastened",
+    "swatch": "#94a3b8",
+    "formFactor": "#6-32 hex",
+    "powerDrawW": 0,
+    "requiredConnectors": []
+  },
+  {
+    "id": "gpu_bracket_screw",
+    "stage": "case",
+    "type": "case_screw",
+    "name": "GPU bracket screw",
+    "installedLabel": "Bracket fastened",
+    "swatch": "#cbd5e1",
+    "formFactor": "#6-32",
+    "powerDrawW": 0,
+    "requiredConnectors": []
   }
 ]

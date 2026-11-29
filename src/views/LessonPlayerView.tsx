@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Icon } from '../components/Icon';
 import { deriveNetworkStepFlags } from '../domain/rules/network';
+import { derivePcStepFlags, derivePcStepWarnings } from '../domain/rules/pcBuild';
 import { useStreakByteStore } from '../store/useStreakByteStore';
 import { NetworkBuildLab } from './labs/NetworkBuildLab';
 import { PcBuildLab } from './labs/PcBuildLab';
@@ -25,16 +26,9 @@ export function LessonPlayerView() {
   }, [labTimedOut, tickLessonTimer]);
 
   const stepDoneFlags =
-    activeLab === 'net'
-      ? deriveNetworkStepFlags(net)
-      : [
-        pc.cpu,
-        pc.cooler,
-        Object.keys(pc.ram).length >= 2,
-        pc.m2,
-        pc.gpu,
-        pc.psu,
-      ];
+    activeLab === 'net' ? deriveNetworkStepFlags(net) : derivePcStepFlags(pc);
+  const stepWarningFlags =
+    activeLab === 'net' ? stepDoneFlags.map(() => false) : derivePcStepWarnings(pc);
   const totalSteps = stepDoneFlags.length;
   const curIdx = stepDoneFlags.findIndex((done) => !done);
   const stepLabel = curIdx < 0 ? 'All steps done' : `Step ${curIdx + 1} of ${totalSteps}`;
@@ -92,13 +86,20 @@ export function LessonPlayerView() {
         </div>
 
         <div
-          className={`grid ${activeLab === 'net' ? 'grid-cols-5' : 'grid-cols-6'} gap-1 flex-1 min-w-[140px] max-w-[280px]`}
+          className={`grid ${activeLab === 'net' ? 'grid-cols-5' : 'grid-cols-12'} gap-1 flex-1 min-w-[140px] max-w-[280px]`}
           aria-hidden="true"
         >
           {stepDoneFlags.map((done, idx) => (
             <i
               key={idx}
-              className={`h-2.5 ${done ? 'bg-green' : idx === curIdx ? 'bg-cyan' : 'bg-panel3'
+              data-step-warning={stepWarningFlags[idx] ? 'true' : undefined}
+              className={`h-2.5 ${done
+                  ? stepWarningFlags[idx]
+                    ? 'bg-amber-400'
+                    : 'bg-green'
+                  : idx === curIdx
+                    ? 'bg-cyan'
+                    : 'bg-panel3'
                 }`}
             />
           ))}

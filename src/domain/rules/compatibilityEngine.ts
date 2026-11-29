@@ -1,11 +1,12 @@
 import {
   DEFAULT_MOTHERBOARD,
+  getCaseById,
   getSlotBySlotId,
   PC_COMPONENTS,
   type MotherboardData,
   type PcComponentData,
 } from '../../data/pcLabData';
-import type { PcBuildState } from '../../types/streakbyte';
+import type { CaseStageState, PcBuildState } from '../../types/streakbyte';
 import { pasteWarningForState } from './coolerMount';
 import { checkCompatibility } from './pcCompatibility';
 import { checkDualChannelRam, committedRamCount } from './ramSlot';
@@ -22,6 +23,7 @@ export interface CompatibilityIssue {
 export interface CaseClearanceSpec {
   id?: string;
   name?: string;
+  supportedFormFactors?: string[];
   maxGpuLengthMm: number;
   maxCoolerHeightMm: number;
 }
@@ -52,6 +54,25 @@ export function calculateTotalPowerDraw(
   return partsTotal + (options.motherboardBaseW ?? 0);
 }
 
+/** Pure check: motherboard form factor vs case supported form factors. */
+export function checkCaseFormFactor(
+  board: Pick<MotherboardData, 'name' | 'formFactor'>,
+  pcCase: CaseClearanceSpec,
+): CompatibilityIssue | null {
+  const supported = pcCase.supportedFormFactors;
+  if (!supported || supported.length === 0 || !board.formFactor) return null;
+  if (!supported.includes(board.formFactor)) {
+    const article = /^[aeiou]/i.test(board.formFactor) ? 'an' : 'a';
+    return {
+      id: 'case-form-factor',
+      severity: 'error',
+      parts: [board.name, pcCase.name ?? 'PC case'],
+      explanation: `${board.name} is ${article} ${board.formFactor} board, which is too large for ${pcCase.name ?? 'this case'} (supports ${supported.join(' / ')} only). Choose a case that supports ${board.formFactor} (like an ATX mid-tower).`,
+    };
+  }
+  return null;
+}
+
 /** Pure check: GPU card length (mm) vs case maximum GPU clearance (mm). */
 export function checkGpuLengthClearance(
   gpu: PcComponentData,
@@ -64,7 +85,7 @@ export function checkGpuLengthClearance(
       id: 'case-gpu-length',
       severity: 'error',
       parts: [gpu.name, pcCase.name ?? 'PC case'],
-      explanation: `${gpu.name} is ${gpuLength}mm long, which exceeds the case's ${pcCase.maxGpuLengthMm}mm GPU clearance.`,
+      explanation: `${gpu.name} is ${gpuLength}mm long, which exceeds ${pcCase.name ?? 'the case'}'s ${pcCase.maxGpuLengthMm}mm GPU clearance.`,
     };
   }
   return null;
@@ -82,7 +103,7 @@ export function checkCoolerHeightClearance(
       id: 'case-cooler-height',
       severity: 'error',
       parts: [cooler.name, pcCase.name ?? 'PC case'],
-      explanation: `${cooler.name} is ${coolerHeight}mm tall, which will not clear the case's ${pcCase.maxCoolerHeightMm}mm cooler limit.`,
+      explanation: `${cooler.name} is ${coolerHeight}mm tall, which exceeds ${pcCase.name ?? 'the case'}'s ${pcCase.maxCoolerHeightMm}mm cooler height limit.`,
     };
   }
   return null;
@@ -146,6 +167,23 @@ export function checkPsuConnectors(
   return null;
 }
 
+/** Pure check: rear I/O shield installed before lowering board into case. */
+export function checkIoShield(caseState?: CaseStageState): CompatibilityIssue | null {
+  if (!caseState) return null;
+  if (
+    (caseState.boardStatus !== 'not_placed' || caseState.ioShieldSkippedInSandbox) &&
+    !caseState.ioShieldInstalled
+  ) {
+    return {
+      id: 'case-io-shield',
+      severity: 'warning',
+      parts: ['Rear I/O shield', 'Case chassis'],
+      explanation: "I/O shield missing: the rear ports won't fit flush",
+    };
+  }
+  return null;
+}
+
 /** Single shared compatibility rules engine entry point. */
 export function evaluateBuild(
   pc: PcBuildState,
@@ -162,9 +200,11 @@ export function evaluateBuild(
     : pc.cpu
       ? components.find((c) => c.type === 'cpu' && !c.isDecoy)
       : undefined;
-  const coolerComp = pc.cooler
-    ? components.find((c) => c.type === 'cooler' && !c.isDecoy)
-    : undefined;
+  const coolerComp = pc.installedCoolerId
+    ? byId.get(pc.installedCoolerId)
+    : pc.cooler
+      ? components.find((c) => c.type === 'cooler' && !c.isDecoy)
+      : undefined;
   const ramComp =
     committedRamCount(pc.ramSlots) > 0 || Object.keys(pc.ram).length > 0
       ? components.find((c) => c.type === 'ram' && !c.isDecoy)
@@ -180,7 +220,11 @@ export function evaluateBuild(
     : pc.gpu
       ? components.find((c) => c.type === 'gpu' && !c.isDecoy)
       : undefined;
-  const psuComp = pc.psu ? byId.get('psu') : undefined;
+  const psuComp = pc.caseState?.installedPsuId
+    ? byId.get(pc.caseState.installedPsuId)
+    : pc.psu
+      ? byId.get('psu')
+      : undefined;
 
   // 1. CPU socket compatibility
   const cpuSlot = getSlotBySlotId(board, 'CPU');
@@ -291,15 +335,23 @@ export function evaluateBuild(
     motherboardBaseW: board.basePowerDrawW,
   });
 
-  // 6. Optional case-stage checks
-  if (caseSpec) {
-    const pushIssue = (issue: CompatibilityIssue | null) => {
-      if (!issue) return;
-      if (issue.severity === 'error') errors.push(issue);
-      else warnings.push(issue);
-    };
-    if (gpuComp) pushIssue(checkGpuLengthClearance(gpuComp, caseSpec));
-    if (coolerComp) pushIssue(checkCoolerHeightClearance(coolerComp, caseSpec));
+  // 6. Case-stage checks
+  const pushIssue = (issue: CompatibilityIssue | null) => {
+    if (!issue) return;
+    if (issue.severity === 'error') errors.push(issue);
+    else warnings.push(issue);
+  };
+
+  pushIssue(checkIoShield(pc.caseState));
+
+  const effectiveCase =
+    caseSpec ??
+    (pc.caseState?.selectedCaseId ? getCaseById(pc.caseState.selectedCaseId) : undefined);
+
+  if (effectiveCase) {
+    pushIssue(checkCaseFormFactor(board, effectiveCase));
+    if (gpuComp) pushIssue(checkGpuLengthClearance(gpuComp, effectiveCase));
+    if (coolerComp) pushIssue(checkCoolerHeightClearance(coolerComp, effectiveCase));
     if (psuComp) {
       pushIssue(checkPsuWattage(totalPowerDrawW, psuComp));
       const reqs = installedNonPsu
