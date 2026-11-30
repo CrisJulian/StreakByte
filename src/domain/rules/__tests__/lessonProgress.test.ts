@@ -72,12 +72,21 @@ describe('recordCompletion', () => {
 });
 
 describe('deriveTrackProgress', () => {
-  it('starts with lesson 1 current, the rest open and the Final Lesson locked', () => {
+  it('starts with lesson 1 current and lessons 2 to Final Lesson locked sequentially', () => {
     const p = deriveTrackProgress('hw', HW, []);
-    expect(p.lessons.map((l) => l.status)).toEqual(['cur', 'open', 'open', 'open', 'open', 'lock']);
+    expect(p.lessons.map((l) => l.status)).toEqual(['cur', 'lock', 'lock', 'lock', 'lock', 'lock']);
+    expect(p.lessons[1].lockMessage).toBe('Finish lesson 1 to unlock');
     expect(p.lessons[5].lockMessage).toBe('Finish lessons 1 to 5 to unlock');
     expect(p.doneCount).toBe(0);
     expect(p.total).toBe(6);
+  });
+
+  it('unlocks lesson 2 once lesson 1 is passed while keeping later lessons locked', () => {
+    const p = deriveTrackProgress('hw', HW, [done('hw-1')]);
+    expect(p.lessons.map((l) => l.status)).toEqual(['done', 'cur', 'lock', 'lock', 'lock', 'lock']);
+    expect(p.lessons[2].lockMessage).toBe('Finish lessons 1 to 2 to unlock');
+    expect(isLessonUnlocked('hw', HW, [done('hw-1')], 1)).toBe(true);
+    expect(isLessonUnlocked('hw', HW, [done('hw-1')], 2)).toBe(false);
   });
 
   it('uses the right message for the networking track', () => {
@@ -104,7 +113,7 @@ describe('deriveTrackProgress', () => {
 
   it('leaves Final Lessons open when unlockFinal is enabled', () => {
     const p = deriveTrackProgress('hw', HW, [], { unlockFinal: true });
-    expect(p.lessons.map((l) => l.status)).toEqual(['cur', 'open', 'open', 'open', 'open', 'open']);
+    expect(p.lessons.map((l) => l.status)).toEqual(['cur', 'lock', 'lock', 'lock', 'lock', 'open']);
     expect(p.lessons[5].lockMessage).toBeUndefined();
   });
 

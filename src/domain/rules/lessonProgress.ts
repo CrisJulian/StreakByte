@@ -57,7 +57,7 @@ function lockMessageFor(finalIndex: number): string {
  * Works out every lesson's status from the completions alone (nothing is hardcoded).
  * Rules:
  *  - a lesson is "done" when its quiz was passed;
- *  - a Final Lesson is "lock" until every lesson before it is done;
+ *  - every lesson after lesson 1 is "lock" until every lesson before it is done;
  *  - the first lesson that is not done and not locked is "cur"; the rest are "open".
  */
 export function deriveTrackProgress(
@@ -75,7 +75,7 @@ export function deriveTrackProgress(
       .slice(0, index)
       .every((_, i) => isLessonComplete(completions, lessonKeyFor(trackId, i)));
 
-    if (kind === 'final' && !allBeforeDone && !opts?.unlockFinal) {
+    if (!allBeforeDone && !(kind === 'final' && opts?.unlockFinal)) {
       return { key, status: 'lock', lockMessage: lockMessageFor(index) };
     }
     if (!currentTaken) {

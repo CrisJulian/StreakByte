@@ -364,6 +364,8 @@ describe('quiz flow in the store', () => {
   });
 
   it('starts a quiz from the hash and does not restart it on a second sync', () => {
+    useStreakByteStore.getState().recordLessonResult('hw-1', 15, 15);
+    useStreakByteStore.getState().recordLessonResult('hw-2', 15, 15);
     useStreakByteStore.getState().syncFromHash('#quiz/hw-3');
     const first = useStreakByteStore.getState().quiz;
     expect(useStreakByteStore.getState().view).toBe('quiz');
@@ -378,6 +380,8 @@ describe('quiz flow in the store', () => {
   });
 
   it('draws a new set after leaving the quiz and opening it again', () => {
+    useStreakByteStore.getState().recordLessonResult('hw-1', 15, 15);
+    useStreakByteStore.getState().recordLessonResult('hw-2', 15, 15);
     useStreakByteStore.getState().navigate('quiz/hw-3');
     const first = useStreakByteStore.getState().quiz;
     useStreakByteStore.getState().selectQuizChoice(1);
@@ -396,6 +400,8 @@ describe('quiz flow in the store', () => {
   });
 
   it('finishes with a real score, saves missed topics, and goes to Lesson Complete', () => {
+    useStreakByteStore.getState().recordLessonResult('hw-1', 15, 15);
+    useStreakByteStore.getState().recordLessonResult('hw-2', 15, 15);
     useStreakByteStore.getState().syncFromHash('#quiz/hw-3');
 
     for (let i = 0; i < 15; i += 1) {
@@ -419,6 +425,8 @@ describe('quiz flow in the store', () => {
   });
 
   it('captures lastMistake on wrong quiz answers and clears it on a correct answer', () => {
+    useStreakByteStore.getState().recordLessonResult('hw-1', 15, 15);
+    useStreakByteStore.getState().recordLessonResult('hw-2', 15, 15);
     useStreakByteStore.getState().syncFromHash('#quiz/hw-3');
     const quiz = useStreakByteStore.getState().quiz!;
     const q = quiz.questions[0];
@@ -626,14 +634,18 @@ describe('quiz flow in the store', () => {
     expect(useStreakByteStore.getState().view).toBe('complete');
     expect(useStreakByteStore.getState().completion?.nextRoute).toBe('learn/hw-2');
 
-    // Finish hw-5 while hw-2..4 remain incomplete -> hw-6 stays locked -> falls back to curriculum
-    finishQuiz('hw-5');
-    expect(useStreakByteStore.getState().completion?.nextRoute).toBe('curriculum');
+    // Trying to skip straight to hw-5 before hw-2..4 are done is blocked and returns to curriculum
+    useStreakByteStore.getState().syncFromHash('#quiz/hw-5');
+    expect(useStreakByteStore.getState().view).toBe('curriculum');
+    expect(useStreakByteStore.getState().quiz).toBeNull();
 
-    // Complete remaining lessons so hw-6 unlocks, then finish hw-6 -> no following lesson -> curriculum
+    // Complete hw-2..4 sequentially -> hw-5 unlocks and points to learn/hw-6 -> finish hw-6 -> curriculum
     for (const key of ['hw-2', 'hw-3', 'hw-4']) {
       useStreakByteStore.getState().recordLessonResult(key, 4, 4);
     }
+    finishQuiz('hw-5');
+    expect(useStreakByteStore.getState().completion?.nextRoute).toBe('learn/hw-6');
+
     finishQuiz('hw-6');
     expect(useStreakByteStore.getState().completion?.nextRoute).toBe('curriculum');
   });
@@ -815,7 +827,7 @@ describe('quiz flow in the store', () => {
     // 2. Curriculum quiz auto-closes & blocks Study Buddy
     useStreakByteStore.getState().setChatOpen(true);
     expect(useStreakByteStore.getState().chat.open).toBe(true);
-    useStreakByteStore.getState().navigate('quiz/hw-3');
+    useStreakByteStore.getState().navigate('quiz/hw-1');
     expect(useStreakByteStore.getState().chat.open).toBe(false);
     useStreakByteStore.getState().setChatOpen(true);
     expect(useStreakByteStore.getState().chat.open).toBe(false);

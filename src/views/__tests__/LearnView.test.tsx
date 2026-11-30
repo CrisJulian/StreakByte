@@ -7,6 +7,19 @@ import { LearnView } from '../LearnView';
 
 function open(key: string) {
   act(() => {
+    const [trackId, numStr] = key.split('-');
+    const num = Number(numStr);
+    const existing = useStreakByteStore.getState().completions;
+    if (num > 1 && existing.length === 0) {
+      useStreakByteStore.setState({
+        completions: Array.from({ length: num - 1 }, (_, i) => ({
+          lessonKey: `${trackId}-${i + 1}`,
+          correct: 15,
+          total: 15,
+          completedAt: 'x',
+        })),
+      });
+    }
     useStreakByteStore.getState().syncFromHash(`#learn/${key}`);
   });
   return render(<LearnView />);
@@ -199,7 +212,9 @@ describe('Learn page', () => {
   it('keeps locked lessons disabled in the Course Outline', () => {
     open('hw-1');
     const outline = screen.getByRole('complementary', { name: 'Course outline' });
+    const lesson2Btn = within(outline).getByRole('button', { name: /Lesson 2: The motherboard/i });
     const finalLessonBtn = within(outline).getByRole('button', { name: /Final Lesson: Build a PC/i });
+    expect(lesson2Btn).toBeDisabled();
     expect(finalLessonBtn).toBeDisabled();
   });
 
