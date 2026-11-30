@@ -16,7 +16,8 @@ export interface AuthUser {
 export interface AuthService {
   currentUser(): Promise<AuthUser | null>;
   signIn(email: string, password: string, keepLoggedIn: boolean): Promise<AuthUser>;
-  signUp(email: string, password: string): Promise<AuthUser>;
+  /** Returns `null` when the account was created and requires email confirmation before signing in. */
+  signUp(email: string, password: string): Promise<AuthUser | null>;
   signInWithGoogle(): Promise<void>;
   onAuthStateChange(callback: (user: AuthUser | null) => void): () => void;
   sendPasswordReset(email: string): Promise<void>;

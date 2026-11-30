@@ -60,9 +60,16 @@ export const supabaseAuth: AuthService = {
     if (!email.includes('@')) throw new Error('Use a valid email address.');
     if (password.length < 8) throw new Error('Password must be at least 8 characters.');
     const client = requireSupabase();
-    const { data, error } = await client.auth.signUp({ email: email.trim(), password });
+    const { data, error } = await client.auth.signUp({
+      email: email.trim(),
+      password,
+      options: {
+        emailRedirectTo: `${window.location.origin}${window.location.pathname}`,
+      },
+    });
     if (error) throw new Error(error.message);
     if (!data.user) throw new Error('Sign-up failed. Try again.');
+    if (!data.session) return null;
     return toAuthUser(data.user);
   },
 

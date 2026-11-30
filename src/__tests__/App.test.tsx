@@ -1,11 +1,13 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
+import { services } from '../composition';
 import { useStreakByteStore } from '../store/useStreakByteStore';
 
 describe('App integration', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     localStorage.clear();
     window.location.hash = '';
     document.documentElement.setAttribute('data-theme', 'dark');
@@ -176,5 +178,43 @@ describe('App integration', () => {
     expect(
       screen.getByText(/No completed lessons to review yet/i),
     ).toBeInTheDocument();
+  });
+
+  it('shows confirmation notice and stays on login when email signup requires confirmation', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(services.auth, 'signUp').mockResolvedValueOnce(null);
+
+    render(<App />);
+
+    await user.click(screen.getByRole('tab', { name: 'Create account' }));
+    await user.type(screen.getByLabelText(/Email or username/i), 'learner@example.com');
+    await user.type(screen.getByLabelText(/^Password$/i), 'password123');
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+
+    expect(
+      await screen.findByText('Account created! Check your email for a confirmation link, then log in.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+    expect(screen.queryByText(/Loading your profile/i)).not.toBeInTheDocument();
+  });
+
+  it('loads user data on email login and exits the loading screen without relying on onAuthStateChange', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(services.auth, 'signIn').mockResolvedValueOnce({
+      id: 'email-user-1',
+      email: 'learner@example.com',
+      displayName: 'Email Learner',
+    });
+
+    render(<App />);
+
+    await user.type(screen.getByLabelText(/Email or username/i), 'learner@example.com');
+    await user.type(screen.getByLabelText(/^Password$/i), 'password123');
+    await user.click(screen.getByRole('button', { name: 'Log in' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Choose what you want to study' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Loading your profile/i)).not.toBeInTheDocument();
   });
 });
