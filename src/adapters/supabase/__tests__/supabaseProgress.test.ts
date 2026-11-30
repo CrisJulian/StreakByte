@@ -15,6 +15,7 @@ vi.mock('../supabaseClient', () => ({
 }));
 
 import { supabaseProgress } from '../supabaseProgress';
+import { localSyncQueue } from '../../local/localSyncQueue';
 import type { LessonCompletion } from '../../../domain/entities/progress';
 
 describe('supabaseProgress adapter', () => {
@@ -311,7 +312,7 @@ describe('supabaseProgress adapter', () => {
   });
 
   it('loads, union-merges, and saves completed_sections across offline and authenticated sessions', async () => {
-    mockGetSession.mockResolvedValueOnce({ data: { session: null } });
+    mockGetSession.mockResolvedValue({ data: { session: null } });
     await supabaseProgress.saveCompletedSections({ 'hw-1': [0] });
     await expect(supabaseProgress.loadCompletedSections()).resolves.toEqual({ 'hw-1': [0] });
 
@@ -359,6 +360,152 @@ describe('supabaseProgress adapter', () => {
     await expect(supabaseProgress.loadCompletedSections()).resolves.toEqual({
       'hw-1': [0, 1, 2],
       'net-1': [0],
+    });
+  });
+
+  it('clears previous account local cache and sync queue when a different/new user signs in', async () => {
+    mockGetSession.mockResolvedValue({ data: { session: { user: { id: 'u-1' } } } });
+    mockFrom.mockReturnValue({
+      upsert: vi.fn().mockResolvedValue({ error: null }),
+      select: () => ({
+        eq: () => ({
+          maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+          eq: () => ({ maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }) }),
+        }),
+      }),
+    });
+
+    await supabaseProgress.saveLessonCompletion({
+      lessonKey: 'hw-1',
+      correct: 15,
+      total: 15,
+      completedAt: '2026-11-30T00:00:00.000Z',
+    });
+    await supabaseProgress.saveCompletedSections({ 'hw-1': [0, 1] });
+    await supabaseProgress.saveStreak({
+      current: 4,
+      longest: 4,
+      lastActiveDay: '2026-11-30',
+      restoresLeft: 1,
+    });
+    await supabaseProgress.saveLabBonusXp(250);
+    await supabaseProgress.saveXpSpent(200);
+    await localSyncQueue.enqueue({
+      type: 'complete-lesson',
+      payload: { lessonKey: 'hw-1', correct: 15, total: 15, completedAt: '2026-11-30T00:00:00.000Z' },
+    });
+
+    // Switch session to brand-new user u-2 with empty Supabase tables
+    mockGetSession.mockResolvedValue({ data: { session: { user: { id: 'u-2' } } } });
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'lesson_completions') {
+        return {
+          select: () => ({
+            eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+          }),
+        };
+      }
+      if (table === 'user_profiles') {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+            }),
+          }),
+        };
+      }
+      return {};
+    });
+
+    await expect(supabaseProgress.loadLessonCompletions()).resolves.toEqual([]);
+    await expect(supabaseProgress.loadCompletedSections()).resolves.toEqual({});
+    await expect(supabaseProgress.loadStreak()).resolves.toEqual({
+      current: 0,
+      longest: 0,
+      lastActiveDay: null,
+      restoresLeft: 1,
+    });
+    await expect(supabaseProgress.loadLabBonusXp()).resolves.toBe(0);
+    await expect(supabaseProgress.loadXpSpent()).resolves.toBe(0);
+    await expect(localSyncQueue.pending()).resolves.toEqual([]);
+  });
+
+  it('retains and merges the same user’s own offline completions and sections when returning online', async () => {
+    mockGetSession.mockResolvedValue({ data: { session: { user: { id: 'u-1' } } } });
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'lesson_completions') {
+        return {
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+              }),
+            }),
+          }),
+          upsert: vi.fn().mockRejectedValue(new Error('offline')),
+        };
+      }
+      if (table === 'user_profiles') {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+            }),
+          }),
+          upsert: vi.fn().mockRejectedValue(new Error('offline')),
+        };
+      }
+      return {};
+    });
+
+    await expect(
+      supabaseProgress.saveLessonCompletion({
+        lessonKey: 'hw-2',
+        correct: 14,
+        total: 15,
+        completedAt: '2026-11-30T01:00:00.000Z',
+      }),
+    ).rejects.toThrow('offline');
+    await expect(supabaseProgress.saveCompletedSections({ 'hw-2': [0, 1] })).rejects.toThrow('offline');
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'lesson_completions') {
+        return {
+          select: () => ({
+            eq: vi.fn().mockResolvedValue({
+              data: [
+                {
+                  lesson_key: 'hw-1',
+                  correct: 15,
+                  total: 15,
+                  completed_at: '2026-11-29T00:00:00.000Z',
+                },
+              ],
+              error: null,
+            }),
+          }),
+        };
+      }
+      if (table === 'user_profiles') {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: { completed_sections: { 'hw-1': [0] } },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      return {};
+    });
+
+    const completions = await supabaseProgress.loadLessonCompletions();
+    expect(completions.map((c) => c.lessonKey).sort()).toEqual(['hw-1', 'hw-2']);
+    await expect(supabaseProgress.loadCompletedSections()).resolves.toEqual({
+      'hw-1': [0],
+      'hw-2': [0, 1],
     });
   });
 });

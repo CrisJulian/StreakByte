@@ -29,7 +29,6 @@ export function App() {
   const loadAuthUser = useStreakByteStore((s) => s.loadAuthUser);
   const loadUserData = useStreakByteStore((s) => s.loadUserData);
   const syncFromHash = useStreakByteStore((s) => s.syncFromHash);
-  const loadCompletions = useStreakByteStore((s) => s.loadCompletions);
   const setOnlineStatus = useStreakByteStore((s) => s.setOnlineStatus);
   const refreshPendingSyncCount = useStreakByteStore((s) => s.refreshPendingSyncCount);
 
@@ -47,7 +46,6 @@ export function App() {
 
   // Saved lesson progress (works offline) decides which lessons are done and unlocked.
   useEffect(() => {
-    void loadCompletions();
     void loadAuthUser().then((user) => {
       if (user || useStreakByteStore.getState().isGuest) {
         void loadUserData();
@@ -69,7 +67,7 @@ export function App() {
         store.navigate('login');
       }
     });
-  }, [loadCompletions, loadAuthUser, loadUserData]);
+  }, [loadAuthUser, loadUserData]);
 
   const isAuthed = Boolean(authUser || isGuest);
   const needsAuthScreen = !isAuthed || view === 'login';

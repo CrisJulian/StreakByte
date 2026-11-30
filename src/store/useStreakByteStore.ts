@@ -840,6 +840,38 @@ export const useStreakByteStore = create<StreakByteStore>()(
       },
 
       setAuthUser: (user) => {
+        const prevId = get().authUser?.id ?? null;
+        const nextId = user?.id ?? null;
+        if (prevId !== nextId) {
+          set({
+            authUser: user,
+            isGuest: false,
+            pendingSyncCount: 0,
+            isSyncing: false,
+            completions: [],
+            completedSections: {},
+            streak: createInitialStreak(),
+            labBonusXp: 0,
+            xpSpent: 0,
+            dailyActivity: createDailyActivity(localDayString()),
+            leaderboard: [],
+            classrooms: [],
+            selectedClassroomId: null,
+            arenaStats: createInitialArenaStats(),
+            activeDuel: null,
+            openClassroomDuels: [],
+            opponentProgress: null,
+            lastMistake: null,
+            profileLoaded: false,
+            levelUpEvent: null,
+            profileSettings: {
+              ...createInitialProfileSettings(),
+              displayName: user?.displayName || '',
+              email: user?.email || '',
+            },
+          });
+          return;
+        }
         set({ authUser: user, isGuest: false });
         if (user) {
           set((state) => ({
@@ -953,14 +985,17 @@ export const useStreakByteStore = create<StreakByteStore>()(
             currentAuth && !isGuest ? services.progress.loadMyClassrooms() : Promise.resolve([]),
           ]);
 
-          set((state) => {
-            const mergedCompletions = savedCompletions.reduce(
-              (all, c) => recordCompletion(all, c),
-              state.completions,
-            );
-            const mergedSections = mergeCompletedSections(state.completedSections, savedSections);
+          if (currentAuth && !isGuest && get().authUser?.id !== currentAuth.id) {
+            return;
+          }
 
+          set((state) => {
             if (!currentAuth || isGuest) {
+              const mergedCompletions = savedCompletions.reduce(
+                (all, c) => recordCompletion(all, c),
+                state.completions,
+              );
+              const mergedSections = mergeCompletedSections(state.completedSections, savedSections);
               return {
                 completions: mergedCompletions,
                 completedSections: mergedSections,
@@ -994,8 +1029,8 @@ export const useStreakByteStore = create<StreakByteStore>()(
               };
 
             return {
-              completions: mergedCompletions,
-              completedSections: mergedSections,
+              completions: savedCompletions,
+              completedSections: savedSections,
               streak: savedStreak,
               labBonusXp: savedBonusXp,
               xpSpent: savedXpSpent,

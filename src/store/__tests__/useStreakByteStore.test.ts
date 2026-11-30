@@ -892,4 +892,37 @@ describe('quiz flow in the store', () => {
       saveSectionsSpy.mockRestore();
     }
   });
+
+  it('resets previous account progress in memory when setAuthUser switches to another account', () => {
+    useStreakByteStore.getState().setAuthUser({
+      id: 'u-1',
+      email: 'old@example.com',
+      displayName: 'Old User',
+    });
+    useStreakByteStore.getState().recordLessonResult('hw-1', 15, 15);
+    useStreakByteStore.getState().markLessonSectionCompleted('hw-1', 0);
+    useStreakByteStore.getState().sendChatMessage('Explain the RAM key notch');
+    useStreakByteStore.getState().claimDailyQuest('daily-buddy');
+
+    expect(useStreakByteStore.getState().completions).toHaveLength(1);
+    expect(useStreakByteStore.getState().completedSections).toEqual({ 'hw-1': [0] });
+    expect(useStreakByteStore.getState().streak.current).toBe(1);
+    expect(useStreakByteStore.getState().labBonusXp).toBe(25);
+
+    useStreakByteStore.getState().setAuthUser({
+      id: 'u-2',
+      email: 'new@example.com',
+      displayName: 'New User',
+    });
+
+    const next = useStreakByteStore.getState();
+    expect(next.authUser?.id).toBe('u-2');
+    expect(next.completions).toEqual([]);
+    expect(next.completedSections).toEqual({});
+    expect(next.streak).toMatchObject({ current: 0, longest: 0, lastActiveDay: null });
+    expect(next.labBonusXp).toBe(0);
+    expect(next.xpSpent).toBe(0);
+    expect(next.dailyActivity.studyBuddyMessages).toBe(0);
+    expect(next.profileLoaded).toBe(false);
+  });
 });
