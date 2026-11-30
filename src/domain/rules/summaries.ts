@@ -68,9 +68,9 @@ export function summarizeNetworkBuild(
     net.issues.length > 0
       ? net.issues.map((topic) => [topic, 'Reviewed during troubleshooting'])
       : [
-          ['WAN vs LAN cabling', 'Fiber/Coax on WAN and Cat6 Ethernet across the LAN switch'],
-          ['IPv4 & subnetting', 'Unique 192.168.1.x hosts sharing 255.255.255.0 & 192.168.1.1'],
-        ];
+        ['WAN vs LAN cabling', 'Fiber/Coax on WAN and Cat6 Ethernet across the LAN switch'],
+        ['IPv4 & subnetting', 'Unique 192.168.1.x hosts sharing 255.255.255.0 & 192.168.1.1'],
+      ];
   return {
     title: `Nice build, ${learnerName}!`,
     subtitle: 'You built the office LAN, wired WAN and Cat6 links, and passed ping verification.',

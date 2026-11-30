@@ -76,9 +76,9 @@ export function GpuCardSvg({
       onClick={
         isUnseated && onSeat
           ? (e) => {
-              e.stopPropagation();
-              onSeat();
-            }
+            e.stopPropagation();
+            onSeat();
+          }
           : undefined
       }
     >
