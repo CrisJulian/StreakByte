@@ -11,7 +11,10 @@ import {
   DEFAULT_PASS_MARK,
   isQuizPassed,
   lessonKeyFor,
+  mergeCompletedSections,
   recordCompletion,
+  recordSectionCompletion,
+  type CompletedSectionsMap,
 } from '../domain/rules/lessonProgress';
 import {
   currentCombo,
@@ -52,17 +55,59 @@ import {
   wireLink,
 } from '../domain/rules/network';
 import {
+  applyThermalPaste,
   createInitialPcState,
+  fastenM2Screw,
   hasNextPcHint,
   installedPcPartsCount,
   isPcBuildComplete,
   isPcHintUsedForCurrentStep,
   missingPcParts,
   nextHint,
+  placeM2Screw,
   placePart,
+  pressM2Flat,
+  removeM2Screw,
+  returnToBoardStage,
+  rotateCpuPart,
+  seatGpuCard,
+  seatRamStick,
   selectPart,
+  setBuildMode,
+  swapCooler,
+  swapGpu,
+  toggleCpuLever,
+  toggleGpuLatch,
+  toggleRamClips,
   TOTAL_PC_PARTS,
+  TOTAL_PC_STEPS,
+  wipeThermalPaste,
+  enterCaseStage,
 } from '../domain/rules/pcBuild';
+import {
+  fastenBoardScrew as fastenBoardScrewRule,
+  fastenGpuBracketScrew as fastenGpuBracketScrewRule,
+  fastenPsuScrew as fastenPsuScrewRule,
+  installIoShield as installIoShieldRule,
+  lowerBoard as lowerBoardRule,
+  placeBoardScrew as placeBoardScrewRule,
+  placeCasePart as placeCasePartRule,
+  placeCasePsu as placeCasePsuRule,
+  placeGpuBracketScrew as placeGpuBracketScrewRule,
+  placePsuScrew as placePsuScrewRule,
+  selectCase as selectCaseRule,
+  swapCasePsu as swapCasePsuRule,
+} from '../domain/rules/caseStage';
+import {
+  connectCableHeader as connectCableHeaderRule,
+  connectCablePsu as connectCablePsuRule,
+  unplugCable as unplugCableRule,
+} from '../domain/rules/cableConnections';
+import {
+  applyBootFix as applyBootFixRule,
+  runPowerOn as runPowerOnRule,
+  unmountBoardForFailedPost as unmountBoardRule,
+} from '../domain/rules/bootSequence';
 import {
   claimDailyQuest as claimDailyQuestRule,
   createDailyActivity,
@@ -144,7 +189,11 @@ function resolveLabNextMission(
 }
 import type {
   AchievementFilter,
+  CableHeaderId,
+  CableId,
   CableType,
+  CaseId,
+  CaseSlotId,
   ChatState,
   CompletionSummary,
   LabId,
@@ -153,9 +202,12 @@ import type {
   NetDeviceId,
   NetLinkId,
   NetworkLabState,
+  PcBuildMode,
   PcBuildState,
-  PcPartId,
+  PcComponentId,
   PcSlotId,
+  PsuPortId,
+  RamSlotId,
   PracticeFilter,
   ProfileSettings,
   SessionLength,
@@ -375,6 +427,8 @@ export interface StreakByteStore {
   lastMistake: StudyMistake | null;
   /** Lessons whose quiz was passed. Locks and unlocks are derived from this. */
   completions: LessonCompletion[];
+  /** Per-lesson checked section indices, persisted offline-first and synced across devices. */
+  completedSections: CompletedSectionsMap;
   streak: StreakState;
   labBonusXp: number;
   xpSpent: number;
@@ -464,8 +518,43 @@ export interface StreakByteStore {
   retryTimedLab: () => void;
 
   // PC Build lab
-  selectPcPart: (part: PcPartId | null) => void;
-  placePcPart: (slotId: PcSlotId, draggedPart?: PcPartId) => boolean;
+  selectPcPart: (part: PcComponentId | null) => void;
+  placePcPart: (slotId: PcSlotId, draggedPart?: PcComponentId) => boolean;
+  toggleCpuLever: () => boolean;
+  rotateCpu: () => void;
+  applyThermalPaste: (durationMs?: number) => boolean;
+  wipeThermalPaste: () => boolean;
+  toggleRamClips: (slotId: RamSlotId) => boolean;
+  seatRamStick: (slotId: RamSlotId) => boolean;
+  removeM2Screw: () => boolean;
+  pressM2Flat: () => boolean;
+  placeM2Screw: () => boolean;
+  fastenM2Screw: () => boolean;
+  toggleGpuLatch: () => boolean;
+  seatGpuCard: () => boolean;
+  setPcBuildMode: (mode: PcBuildMode) => boolean;
+  enterPcCaseStage: () => boolean;
+  returnToPcBoardStage: () => boolean;
+  swapPcCooler: () => boolean;
+  swapPcGpu: () => boolean;
+  placePcCasePart: (slotId: CaseSlotId, draggedPart?: PcComponentId) => boolean;
+  selectPcCase: (caseId: CaseId) => boolean;
+  installCaseIoShield: () => boolean;
+  lowerBoardIntoCase: () => boolean;
+  placeBoardScrew: (screwId?: string) => boolean;
+  fastenBoardScrew: (screwId?: string) => boolean;
+  placeCasePsu: (psuId: PcComponentId) => boolean;
+  placePsuScrew: (screwId?: string) => boolean;
+  fastenPsuScrew: (screwId?: string) => boolean;
+  placeGpuBracketScrew: (screwId?: string) => boolean;
+  fastenGpuBracketScrew: (screwId?: string) => boolean;
+  connectCablePsu: (cableId: CableId, portId?: PsuPortId) => boolean;
+  connectCableHeader: (cableId: CableId, headerId: CableHeaderId) => boolean;
+  unplugCable: (cableId: CableId) => boolean;
+  swapCasePsu: () => boolean;
+  unmountBoardAfterFailedPost: () => boolean;
+  powerOnPc: () => boolean;
+  applyBootFix: () => boolean;
   triggerPcHint: () => void;
   completePcBuild: () => void;
 
@@ -488,6 +577,7 @@ export interface StreakByteStore {
 
   // Lesson progress
   loadCompletions: () => Promise<void>;
+  markLessonSectionCompleted: (lessonKey: string, sectionIndex: number) => void;
   recordLessonResult: (lessonKey: string, correct: number, total: number) => void;
 
   // Profile
@@ -558,6 +648,7 @@ export const useStreakByteStore = create<StreakByteStore>()(
       learnKey: null,
       lastMistake: null,
       completions: [],
+      completedSections: {},
       streak: createInitialStreak(),
       labBonusXp: 0,
       xpSpent: 0,
@@ -612,6 +703,8 @@ export const useStreakByteStore = create<StreakByteStore>()(
               await services.progress.saveSettings(op.payload as ProfileSettings);
             } else if (op.type === 'complete-lesson') {
               await services.progress.saveLessonCompletion(op.payload as LessonCompletion);
+            } else if (op.type === 'save-completed-sections') {
+              await services.progress.saveCompletedSections(op.payload as CompletedSectionsMap);
             } else if (op.type === 'save-lab-bonus-xp') {
               await services.progress.saveLabBonusXp(Number(op.payload) || 0);
             } else if (op.type === 'save-xp-spent') {
@@ -620,8 +713,9 @@ export const useStreakByteStore = create<StreakByteStore>()(
           });
           const after = await services.syncQueue.pending().catch(() => []);
           const syncedCount = Math.max(0, before.length - after.length);
+          const hasUserVisibleSync = before.some((op) => op.type !== 'save-completed-sections');
           set({ pendingSyncCount: after.length, isSyncing: false });
-          if (syncedCount > 0) {
+          if (syncedCount > 0 && hasUserVisibleSync) {
             void syncCurrentUserLeaderboard(get)
               .then(() => get().refreshLeaderboard())
               .catch(() => undefined);
@@ -746,6 +840,38 @@ export const useStreakByteStore = create<StreakByteStore>()(
       },
 
       setAuthUser: (user) => {
+        const prevId = get().authUser?.id ?? null;
+        const nextId = user?.id ?? null;
+        if (prevId !== nextId) {
+          set({
+            authUser: user,
+            isGuest: false,
+            pendingSyncCount: 0,
+            isSyncing: false,
+            completions: [],
+            completedSections: {},
+            streak: createInitialStreak(),
+            labBonusXp: 0,
+            xpSpent: 0,
+            dailyActivity: createDailyActivity(localDayString()),
+            leaderboard: [],
+            classrooms: [],
+            selectedClassroomId: null,
+            arenaStats: createInitialArenaStats(),
+            activeDuel: null,
+            openClassroomDuels: [],
+            opponentProgress: null,
+            lastMistake: null,
+            profileLoaded: false,
+            levelUpEvent: null,
+            profileSettings: {
+              ...createInitialProfileSettings(),
+              displayName: user?.displayName || '',
+              email: user?.email || '',
+            },
+          });
+          return;
+        }
         set({ authUser: user, isGuest: false });
         if (user) {
           set((state) => ({
@@ -782,6 +908,9 @@ export const useStreakByteStore = create<StreakByteStore>()(
       },
 
       logout: async () => {
+        if (get().isOnline && !get().isGuest && get().authUser) {
+          await get().flushSyncQueue().catch(() => undefined);
+        }
         try {
           await services.auth.signOut();
         } catch {
@@ -795,6 +924,7 @@ export const useStreakByteStore = create<StreakByteStore>()(
           isSyncing: false,
           view: 'login',
           completions: [],
+          completedSections: {},
           streak: createInitialStreak(),
           labBonusXp: 0,
           xpSpent: 0,
@@ -835,6 +965,7 @@ export const useStreakByteStore = create<StreakByteStore>()(
         try {
           const [
             savedCompletions,
+            savedSections,
             savedStreak,
             savedBonusXp,
             savedXpSpent,
@@ -843,6 +974,7 @@ export const useStreakByteStore = create<StreakByteStore>()(
             myClassrooms,
           ] = await Promise.all([
             services.progress.loadLessonCompletions(),
+            services.progress.loadCompletedSections(),
             services.progress.loadStreak(),
             services.progress.loadLabBonusXp(),
             services.progress.loadXpSpent(),
@@ -853,15 +985,20 @@ export const useStreakByteStore = create<StreakByteStore>()(
             currentAuth && !isGuest ? services.progress.loadMyClassrooms() : Promise.resolve([]),
           ]);
 
-          set((state) => {
-            const mergedCompletions = savedCompletions.reduce(
-              (all, c) => recordCompletion(all, c),
-              state.completions,
-            );
+          if (currentAuth && !isGuest && get().authUser?.id !== currentAuth.id) {
+            return;
+          }
 
+          set((state) => {
             if (!currentAuth || isGuest) {
+              const mergedCompletions = savedCompletions.reduce(
+                (all, c) => recordCompletion(all, c),
+                state.completions,
+              );
+              const mergedSections = mergeCompletedSections(state.completedSections, savedSections);
               return {
                 completions: mergedCompletions,
+                completedSections: mergedSections,
                 streak: savedStreak,
                 labBonusXp: savedBonusXp,
                 xpSpent: savedXpSpent,
@@ -892,7 +1029,8 @@ export const useStreakByteStore = create<StreakByteStore>()(
               };
 
             return {
-              completions: mergedCompletions,
+              completions: savedCompletions,
+              completedSections: savedSections,
               streak: savedStreak,
               labBonusXp: savedBonusXp,
               xpSpent: savedXpSpent,
@@ -1487,6 +1625,383 @@ export const useStreakByteStore = create<StreakByteStore>()(
         return placed;
       },
 
+      toggleCpuLever: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = toggleCpuLever(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      rotateCpu: () => {
+        const current = get();
+        if (current.labTimedOut) return;
+        const prevRot = current.pc.cpuRotation;
+        const nextPc = rotateCpuPart(current.pc);
+        if (nextPc.cpuRotation === prevRot) return;
+        set({ pc: nextPc });
+        playSfx('snap', { enabled: current.profileSettings.soundEffects });
+      },
+
+      applyThermalPaste: (durationMs) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = applyThermalPaste(get().pc, durationMs);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      wipeThermalPaste: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = wipeThermalPaste(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      toggleRamClips: (slotId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = toggleRamClips(get().pc, slotId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      seatRamStick: (slotId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = seatRamStick(get().pc, slotId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      removeM2Screw: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = removeM2Screw(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      pressM2Flat: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = pressM2Flat(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      placeM2Screw: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = placeM2Screw(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      fastenM2Screw: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = fastenM2Screw(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      toggleGpuLatch: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = toggleGpuLatch(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      seatGpuCard: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = seatGpuCard(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      setPcBuildMode: (mode) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = setBuildMode(get().pc, mode);
+        set({ pc: state });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      enterPcCaseStage: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = enterCaseStage(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      returnToPcBoardStage: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = returnToBoardStage(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      swapPcCooler: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = swapCooler(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      swapPcGpu: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = swapGpu(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      placePcCasePart: (slotId, draggedPart) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = placeCasePartRule(get().pc, slotId, draggedPart);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      selectPcCase: (caseId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = selectCaseRule(get().pc, caseId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      installCaseIoShield: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = installIoShieldRule(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      lowerBoardIntoCase: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = lowerBoardRule(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      placeBoardScrew: (screwId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = placeBoardScrewRule(get().pc, screwId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      fastenBoardScrew: (screwId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = fastenBoardScrewRule(get().pc, screwId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      placeCasePsu: (psuId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = placeCasePsuRule(get().pc, psuId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      placePsuScrew: (screwId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = placePsuScrewRule(get().pc, screwId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      fastenPsuScrew: (screwId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = fastenPsuScrewRule(get().pc, screwId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      placeGpuBracketScrew: (screwId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = placeGpuBracketScrewRule(get().pc, screwId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      fastenGpuBracketScrew: (screwId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = fastenGpuBracketScrewRule(get().pc, screwId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      connectCablePsu: (cableId, portId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = connectCablePsuRule(get().pc, cableId, portId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      connectCableHeader: (cableId, headerId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = connectCableHeaderRule(get().pc, cableId, headerId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      unplugCable: (cableId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = unplugCableRule(get().pc, cableId);
+        set({ pc: state });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      swapCasePsu: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = swapCasePsuRule(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      unmountBoardAfterFailedPost: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = unmountBoardRule(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      powerOnPc: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = runPowerOnRule(get().pc);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'postBeep' : 'error', {
+          enabled: get().profileSettings.soundEffects,
+        });
+        return placed;
+      },
+
+      applyBootFix: () => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = applyBootFixRule(get().pc);
+        set({ pc: state });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
       triggerPcHint: () => {
         const current = get();
         if (
@@ -1511,13 +2026,13 @@ export const useStreakByteStore = create<StreakByteStore>()(
         if (!isPcBuildComplete(current.pc)) {
           const installed = installedPcPartsCount(current.pc);
           const missing = missingPcParts(current.pc);
-          const message = `Build incomplete (${installed}/${TOTAL_PC_PARTS} parts installed). Still missing: ${missing.join(', ')}.`;
+          const message = `Build incomplete (${installed}/${TOTAL_PC_STEPS} steps completed). Still missing: ${missing.join(', ')}.`;
           set({
             pc: { ...current.pc, bad: current.pc.bad + 1, message },
             lastMistake: buildLabMistake('pc', message),
           });
           playSfx('error', { enabled: current.profileSettings.soundEffects });
-          get().showToast(`Install all ${TOTAL_PC_PARTS} parts first (${installed}/${TOTAL_PC_PARTS}).`);
+          get().showToast(`Complete all ${TOTAL_PC_STEPS} steps first (${installed}/${TOTAL_PC_PARTS}).`);
           return;
         }
         const today = localDayString();
@@ -1847,17 +2362,34 @@ export const useStreakByteStore = create<StreakByteStore>()(
 
       loadCompletions: async () => {
         try {
-          const saved = await services.progress.loadLessonCompletions();
-          if (saved.length === 0) return;
+          const [saved, savedSections] = await Promise.all([
+            services.progress.loadLessonCompletions(),
+            services.progress.loadCompletedSections(),
+          ]);
+          if (saved.length === 0 && Object.keys(savedSections).length === 0) return;
           set((state) => ({
             completions: saved.reduce(
               (all, c) => recordCompletion(all, c),
               state.completions,
             ),
+            completedSections: mergeCompletedSections(state.completedSections, savedSections),
           }));
         } catch {
           // Progress could not be read (private mode, storage error): start with none.
         }
+      },
+
+      markLessonSectionCompleted: (lessonKey, sectionIndex) => {
+        const current = get().completedSections;
+        const next = recordSectionCompletion(current, lessonKey, sectionIndex);
+        if (next === current) return;
+        set({ completedSections: next });
+        void persistOrQueue(
+          get,
+          set,
+          { type: 'save-completed-sections', payload: next },
+          () => services.progress.saveCompletedSections(next),
+        );
       },
 
       recordLessonResult: (lessonKey, correct, total) => {
@@ -2042,6 +2574,7 @@ export const useStreakByteStore = create<StreakByteStore>()(
           learnKey: null,
           lastMistake: null,
           completions: [],
+          completedSections: {},
           streak: createInitialStreak(),
           labBonusXp: 0,
           xpSpent: 0,

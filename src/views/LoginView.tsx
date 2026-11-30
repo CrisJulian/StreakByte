@@ -10,6 +10,7 @@ export function LoginView() {
   const navigate = useStreakByteStore((s) => s.navigate);
   const showToast = useStreakByteStore((s) => s.showToast);
   const setAuthUser = useStreakByteStore((s) => s.setAuthUser);
+  const loadUserData = useStreakByteStore((s) => s.loadUserData);
 
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('');
@@ -17,6 +18,7 @@ export function LoginView() {
   const [showPassword, setShowPassword] = useState(false);
   const [keepLoggedIn, setKeepLoggedIn] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -31,13 +33,21 @@ export function LoginView() {
   const submit = async (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
+    setNotice(null);
     setBusy(true);
     try {
       const user =
         mode === 'login'
           ? await services.auth.signIn(email, password, keepLoggedIn)
           : await services.auth.signUp(email, password);
+      if (!user) {
+        setMode('login');
+        setPassword('');
+        setNotice('Account created! Check your email for a confirmation link, then log in.');
+        return;
+      }
       setAuthUser(user);
+      void loadUserData();
       showToast(`Welcome, ${user.displayName}!`);
       navigate('dashboard');
     } catch (err) {
@@ -49,6 +59,7 @@ export function LoginView() {
 
   const handleGoogle = async () => {
     setError(null);
+    setNotice(null);
     setBusy(true);
     try {
       await services.auth.signInWithGoogle();
@@ -60,6 +71,7 @@ export function LoginView() {
 
   const forgot = async () => {
     setError(null);
+    setNotice(null);
     try {
       await services.auth.sendPasswordReset(email);
       showToast('If that account exists, a reset link is on its way.');
@@ -91,6 +103,7 @@ export function LoginView() {
                 onClick={() => {
                   setMode(m);
                   setError(null);
+                  setNotice(null);
                 }}
                 className={`min-h-9 px-4 border-0 font-bold text-[10.5px] uppercase tracking-[0.06em] cursor-pointer transition-colors ${idx > 0 ? 'border-l border-ink' : ''
                   } ${mode === m
@@ -184,6 +197,12 @@ export function LoginView() {
           {error && (
             <p role="alert" aria-live="polite" className="text-xs text-amber font-bold my-0">
               {error}
+            </p>
+          )}
+
+          {notice && (
+            <p role="status" aria-live="polite" className="text-xs text-cyan font-bold my-0">
+              {notice}
             </p>
           )}
 

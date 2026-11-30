@@ -19,11 +19,13 @@ describe('Curriculum: Final Lesson lock', () => {
     useStreakByteStore.getState().resetAll();
   });
 
-  it('shows the Hardware Final Lesson as locked with a message and no way to open it', () => {
+  it('keeps lessons 2 through the Hardware Final Lesson locked at the start', () => {
     render(<CurriculumView />);
+    expect(screen.getByText('Finish lesson 1 to unlock')).toBeInTheDocument();
     expect(screen.getByText('Finish lessons 1 to 5 to unlock')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open Lesson 1: Inside the PC' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Open Lesson 3: Memory \(RAM\)/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Open Final Lesson: Build a PC/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Open Lesson 3: Memory (RAM)' })).toBeInTheDocument();
     expect(screen.getByText('0 of 6 lessons complete')).toBeInTheDocument();
   });
 
@@ -34,8 +36,9 @@ describe('Curriculum: Final Lesson lock', () => {
     expect(screen.queryByRole('button', { name: /Open Final Lesson: Build a Network/ })).not.toBeInTheDocument();
   });
 
-  it('opening Lesson 3 goes to its Learn page, not the PC lab', async () => {
+  it('opening unlocked Lesson 3 goes to its Learn page, not the PC lab', async () => {
     const user = userEvent.setup();
+    useStreakByteStore.setState({ completions: ['hw-1', 'hw-2'].map(done) });
     render(<CurriculumView />);
     await user.click(screen.getByRole('button', { name: 'Open Lesson 3: Memory (RAM)' }));
     expect(useStreakByteStore.getState().view).toBe('learn');

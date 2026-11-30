@@ -104,6 +104,45 @@ describe('supabaseAuth adapter', () => {
     });
   });
 
+  it('returns null on signUp when email confirmation is required (session is null)', async () => {
+    mockAuth.signUp.mockResolvedValue({
+      data: {
+        user: { id: 'u-pending', email: 'pending@example.com', user_metadata: {} },
+        session: null,
+      },
+      error: null,
+    });
+
+    await expect(supabaseAuth.signUp(' pending@example.com ', 'password123')).resolves.toBeNull();
+    expect(mockAuth.signUp).toHaveBeenCalledWith({
+      email: 'pending@example.com',
+      password: 'password123',
+      options: {
+        emailRedirectTo: `${window.location.origin}${window.location.pathname}`,
+      },
+    });
+  });
+
+  it('returns mapped AuthUser on signUp when a session is returned immediately', async () => {
+    mockAuth.signUp.mockResolvedValue({
+      data: {
+        user: {
+          id: 'u-active',
+          email: 'active@example.com',
+          user_metadata: { full_name: 'Active User' },
+        },
+        session: { access_token: 'tok' },
+      },
+      error: null,
+    });
+
+    await expect(supabaseAuth.signUp('active@example.com', 'password123')).resolves.toEqual({
+      id: 'u-active',
+      email: 'active@example.com',
+      displayName: 'Active User',
+    });
+  });
+
   it('forwards auth state changes and unsubscribes cleanly', () => {
     const unsubscribe = vi.fn();
     let listener: ((event: string, session: unknown) => void) | undefined;

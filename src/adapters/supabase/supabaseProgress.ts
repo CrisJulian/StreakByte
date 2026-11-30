@@ -3,16 +3,41 @@ import type { LessonCompletion } from '../../domain/entities/progress';
 import { generateJoinCode, isValidJoinCode, normalizeJoinCode } from '../../domain/rules/classroom';
 import { createInitialArenaStats } from '../../domain/rules/duel';
 import type { ArenaStats } from '../../domain/rules/duel';
-import { isBetterScore, recordCompletion } from '../../domain/rules/lessonProgress';
+import {
+  isBetterScore,
+  mergeCompletedSections,
+  normalizeCompletedSections,
+  recordCompletion,
+} from '../../domain/rules/lessonProgress';
 import type { StreakState } from '../../domain/rules/streak';
 import type { TrackId } from '../../types/streakbyte';
-import { localProgress, saveLocalXpSpent } from '../local/localProgress';
+import {
+  getLocalCacheOwner,
+  localProgress,
+  saveLocalXpSpent,
+  setLocalCacheOwner,
+} from '../local/localProgress';
 import { supabase } from './supabaseClient';
 
 async function getSignedInUserId(): Promise<string | null> {
   if (!supabase) return null;
   const { data } = await supabase.auth.getSession();
   return data.session?.user?.id ?? null;
+}
+
+function syncLocalCacheOwnerIfChanged(userId: string): boolean {
+  if (getLocalCacheOwner() === userId) return false;
+  localProgress.clearLocalCache();
+  setLocalCacheOwner(userId);
+  return true;
+}
+
+/** Ensures `localProgress` never leaks cached data from another account into the active user. */
+async function syncLocalCacheOwnerForSession(): Promise<string | null> {
+  const userId = await getSignedInUserId();
+  if (!userId || !supabase) return null;
+  syncLocalCacheOwnerIfChanged(userId);
+  return userId;
 }
 
 function normalizeTracks(raw: unknown): TrackId[] {
@@ -23,8 +48,8 @@ function normalizeTracks(raw: unknown): TrackId[] {
 
 export const supabaseProgress: ProgressRepository = {
   async loadStreak() {
+    const userId = await syncLocalCacheOwnerForSession();
     const local = await localProgress.loadStreak();
-    const userId = await getSignedInUserId();
     if (!userId || !supabase) return local;
 
     const { data, error } = await supabase
@@ -48,6 +73,9 @@ export const supabaseProgress: ProgressRepository = {
     await localProgress.saveStreak(streak);
     const userId = await getSignedInUserId();
     if (!userId || !supabase) return;
+    if (syncLocalCacheOwnerIfChanged(userId)) {
+      await localProgress.saveStreak(streak);
+    }
 
     const { error } = await supabase.from('user_profiles').upsert(
       {
@@ -63,7 +91,7 @@ export const supabaseProgress: ProgressRepository = {
   },
 
   async restoreStreakServer(today) {
-    const userId = await getSignedInUserId();
+    const userId = await syncLocalCacheOwnerForSession();
     if (!userId || !supabase) {
       return localProgress.restoreStreakServer(today);
     }
@@ -85,7 +113,7 @@ export const supabaseProgress: ProgressRepository = {
   },
 
   async buyStreakRestore(availableXp) {
-    const userId = await getSignedInUserId();
+    const userId = await syncLocalCacheOwnerForSession();
     if (!userId || !supabase) {
       return localProgress.buyStreakRestore(availableXp);
     }
@@ -108,8 +136,8 @@ export const supabaseProgress: ProgressRepository = {
   },
 
   async loadXpSpent() {
+    const userId = await syncLocalCacheOwnerForSession();
     const local = await localProgress.loadXpSpent();
-    const userId = await getSignedInUserId();
     if (!userId || !supabase) return local;
 
     const { data, error } = await supabase
@@ -129,6 +157,9 @@ export const supabaseProgress: ProgressRepository = {
     saveLocalXpSpent(safeSpent);
     const userId = await getSignedInUserId();
     if (!userId || !supabase) return;
+    if (syncLocalCacheOwnerIfChanged(userId)) {
+      saveLocalXpSpent(safeSpent);
+    }
 
     const { error } = await supabase
       .from('user_profiles')
@@ -157,8 +188,8 @@ export const supabaseProgress: ProgressRepository = {
   },
 
   async loadLabBonusXp() {
+    const userId = await syncLocalCacheOwnerForSession();
     const local = await localProgress.loadLabBonusXp();
-    const userId = await getSignedInUserId();
     if (!userId || !supabase) return local;
 
     const { data, error } = await supabase
@@ -178,6 +209,9 @@ export const supabaseProgress: ProgressRepository = {
     await localProgress.saveLabBonusXp(safeXp);
     const userId = await getSignedInUserId();
     if (!userId || !supabase) return;
+    if (syncLocalCacheOwnerIfChanged(userId)) {
+      await localProgress.saveLabBonusXp(safeXp);
+    }
 
     const { error } = await supabase
       .from('user_profiles')
@@ -186,8 +220,8 @@ export const supabaseProgress: ProgressRepository = {
   },
 
   async loadSettings() {
+    const userId = await syncLocalCacheOwnerForSession();
     const local = await localProgress.loadSettings();
-    const userId = await getSignedInUserId();
     if (!userId || !supabase) return local;
 
     const { data, error } = await supabase
@@ -220,6 +254,9 @@ export const supabaseProgress: ProgressRepository = {
     await localProgress.saveSettings(settings);
     const userId = await getSignedInUserId();
     if (!userId || !supabase) return;
+    if (syncLocalCacheOwnerIfChanged(userId)) {
+      await localProgress.saveSettings(settings);
+    }
 
     const { error } = await supabase.from('user_profiles').upsert(
       {
@@ -238,8 +275,8 @@ export const supabaseProgress: ProgressRepository = {
   },
 
   async loadLessonCompletions() {
+    const userId = await syncLocalCacheOwnerForSession();
     const local = await localProgress.loadLessonCompletions();
-    const userId = await getSignedInUserId();
     if (!userId || !supabase) return local;
 
     const { data, error } = await supabase
@@ -270,6 +307,9 @@ export const supabaseProgress: ProgressRepository = {
     await localProgress.saveLessonCompletion(completion);
     const userId = await getSignedInUserId();
     if (!userId || !supabase) return;
+    if (syncLocalCacheOwnerIfChanged(userId)) {
+      await localProgress.saveLessonCompletion(completion);
+    }
 
     const { data: existing } = await supabase
       .from('lesson_completions')
@@ -296,6 +336,51 @@ export const supabaseProgress: ProgressRepository = {
       { onConflict: 'user_id,lesson_key' },
     );
     if (error) throw new Error(error.message);
+  },
+
+  async loadCompletedSections() {
+    const userId = await syncLocalCacheOwnerForSession();
+    const local = await localProgress.loadCompletedSections();
+    if (!userId || !supabase) return local;
+
+    const { data, error } = await supabase
+      .from('user_profiles')
+      .select('completed_sections')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (error || !data) return local;
+
+    const merged = mergeCompletedSections(local, normalizeCompletedSections(data.completed_sections));
+    await localProgress.saveCompletedSections(merged);
+    return merged;
+  },
+
+  async saveCompletedSections(sections) {
+    await localProgress.saveCompletedSections(sections);
+    const userId = await getSignedInUserId();
+    if (!userId || !supabase) return;
+    if (syncLocalCacheOwnerIfChanged(userId)) {
+      await localProgress.saveCompletedSections(sections);
+    }
+    const localMerged = await localProgress.loadCompletedSections();
+
+    const { data: existing, error: readErr } = await supabase
+      .from('user_profiles')
+      .select('completed_sections')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    const merged =
+      existing && !readErr
+        ? mergeCompletedSections(normalizeCompletedSections(existing.completed_sections), localMerged)
+        : localMerged;
+
+    const { error } = await supabase
+      .from('user_profiles')
+      .upsert({ user_id: userId, completed_sections: merged }, { onConflict: 'user_id' });
+    if (error) throw new Error(error.message);
+    await localProgress.saveCompletedSections(merged);
   },
 
   async loadLeaderboard(period, classroomId) {

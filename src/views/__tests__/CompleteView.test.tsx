@@ -14,6 +14,14 @@ describe('CompleteView Next mission navigation', () => {
   it('navigates directly to the next lesson from Next lesson while Back to Learn goes to curriculum', async () => {
     const user = userEvent.setup();
     useStreakByteStore.setState({
+      completions: [
+        {
+          lessonKey: 'hw-1',
+          correct: 4,
+          total: 4,
+          completedAt: '2026-11-24T00:00:00.000Z',
+        },
+      ],
       completion: {
         title: 'Nice work, Learner!',
         subtitle: 'You answered 4 of 4 correctly in Lesson 1: Inside the PC. Lesson complete!',

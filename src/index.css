@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./components/pcLab/svg/pcLabPalette.css";
 
 @theme {
   --color-bg: var(--bg);
@@ -20,10 +21,10 @@
   --color-you: var(--you);
   --color-dark-card: var(--dark-card);
   --color-dark-line: var(--dark-line);
-  --font-disp: "Outfit", system-ui, sans-serif;
-  --font-head: "Outfit", system-ui, sans-serif;
-  --font-sans: "DM Sans", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-disp: "Schibsted Grotesk", system-ui, sans-serif;
+  --font-head: "Schibsted Grotesk", system-ui, sans-serif;
+  --font-sans: "Source Sans 3", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 }
 
 :root {
@@ -53,10 +54,10 @@
   --dimm-bg: #18214a;
   --dimm-stroke: #3a4690;
   --dimm-chip: #0b1020;
-  --disp: "Outfit", system-ui, sans-serif;
-  --head: "Outfit", system-ui, sans-serif;
-  --sans: "DM Sans", system-ui, sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, monospace;
+  --disp: "Schibsted Grotesk", system-ui, sans-serif;
+  --head: "Schibsted Grotesk", system-ui, sans-serif;
+  --sans: "Source Sans 3", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   scrollbar-color: var(--line) transparent;
   caret-color: var(--cyan);
@@ -111,7 +112,7 @@
     min-height: 100dvh;
     background: var(--bg);
     color: var(--text);
-    font: 400 14px/1.5 var(--sans);
+    font: 400 15px/1.65 var(--sans);
     -webkit-font-smoothing: antialiased;
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -155,27 +156,22 @@
 
 .num {
   font-family: var(--mono);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-}
-
-.font-disp {
-  font-weight: 800;
 }
 
 .sb-page-title {
   font-family: var(--font-disp);
   font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: -0.03em;
-  line-height: 1.02;
+  letter-spacing: -0.015em;
+  line-height: 1.08;
 }
 
 .sb-section-title {
   font-family: var(--font-disp);
   font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: -0.02em;
-  line-height: 1.08;
+  letter-spacing: -0.015em;
+  line-height: 1.12;
 }
 
 .sb-cut {
@@ -343,12 +339,15 @@
 svg.pcb {
   width: auto;
   max-width: 100%;
-  max-height: calc(100dvh - 210px);
+  max-height: calc(100dvh - 170px);
   height: auto;
   stroke: none;
   stroke-width: 0;
   display: block;
   margin-inline: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 @media (max-width: 1100px) {
@@ -358,18 +357,35 @@ svg.pcb {
   }
 }
 
-.pcb text {
+.pcb-overlay-label {
   font: 700 12px var(--mono);
-  fill: #f4f7ef;
+  fill: var(--pc-label-fill);
   paint-order: stroke;
-  stroke: #0f3a33;
+  stroke: var(--pc-label-halo);
   stroke-width: 4px;
   stroke-linejoin: round;
+  pointer-events: none;
+  user-select: none;
+  text-anchor: middle;
+}
+
+.pcb-overlay-label-sm {
+  font-size: 10px;
+  stroke-width: 3.5px;
+}
+
+.pcb-overlay-micro {
+  font: 700 6.5px var(--mono);
+  fill: #cbd5e1;
+  stroke: none;
+  pointer-events: none;
+  user-select: none;
+  text-anchor: middle;
 }
 
 .pcb .bd {
-  fill: #1e7a56;
-  stroke: #2fa376;
+  fill: var(--pc-art-pcb, #14533c);
+  stroke: var(--pc-art-ink, #0b1020);
   stroke-width: 2;
 }
 
@@ -388,6 +404,14 @@ svg.pcb {
 .pcb .slot {
   cursor: pointer;
   outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.pcb.pcb-touch-locked,
+.pcb.pcb-touch-locked * {
+  touch-action: none !important;
 }
 
 .pcb .slot .sh {
@@ -405,33 +429,110 @@ svg.pcb {
   fill: #16224a;
 }
 
+.pcb .slot.valid-target .sh {
+  stroke: #34d399;
+  stroke-width: 2.5;
+  fill: rgba(52, 211, 153, 0.12);
+}
+
+.pcb .slot .sh.sh-art {
+  fill: transparent;
+  stroke: rgba(34, 211, 238, 0.42);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+
+.pcb .slot:hover .sh.sh-art,
+.pcb .slot:focus-visible .sh.sh-art,
+.pcb .slot.over .sh.sh-art {
+  fill: rgba(34, 211, 238, 0.12);
+}
+
+.pcb .pcb-lever {
+  transition: transform 0.35s var(--ease);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.pcb .pcb-clip {
+  transition: transform 0.25s var(--ease);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.pcb .pcb-screw {
+  transition: transform 0.25s var(--ease);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.pcb .pcb-m2-ssd {
+  transition: transform 0.28s var(--ease);
+}
+
+@keyframes sb-screw-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.pcb .pcb-screw-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sb-screw-spin 0.45s linear infinite;
+}
+
+@keyframes sb-ram-pulse {
+  0%,
+  100% {
+    stroke-opacity: 1;
+    stroke-width: 2.5;
+  }
+  50% {
+    stroke-opacity: 0.4;
+    stroke-width: 1.5;
+  }
+}
+
+.pcb .pcb-ram-pulse {
+  animation: sb-ram-pulse 1.1s ease-in-out infinite;
+}
+
+.pcb .pcb-paste-dot {
+  transition: r 0.12s ease-out;
+}
+
+.pcb-cpu-rot {
+  transition: transform 0.22s var(--ease);
+}
+
+@keyframes sb-part-snap {
+  from {
+    opacity: 0.7;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.sb-part-snap {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sb-part-snap 0.24s var(--ease) both;
+}
+
 .pcb .slot.filled .sh {
+  fill: transparent;
+  stroke: transparent;
   stroke-dasharray: none;
-  stroke: #0b1020;
-}
-
-.pcb .slot[data-part="ram"].filled .sh {
-  fill: #34d399;
-}
-
-.pcb .slot[data-part="cpu"].filled .sh {
-  fill: #38bdf8;
-}
-
-.pcb .slot[data-part="cooler"].filled .sh {
-  fill: #cbd5e1;
-}
-
-.pcb .slot[data-part="m2"].filled .sh {
-  fill: #cbd5e1;
-}
-
-.pcb .slot[data-part="gpu"].filled .sh {
-  fill: #94a3b8;
-}
-
-.pcb .slot[data-part="psu"].filled .sh {
-  fill: #22d3ee;
 }
 
 .pcb .slot.hint .sh {
@@ -464,6 +565,20 @@ svg.pcb {
 
 .pcb .lab {
   text-anchor: middle;
+}
+
+@keyframes sb-led-fault {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.sb-led-fault {
+  animation: sb-led-fault 0.9s ease-in-out infinite;
 }
 
 /* Interactive SVG: Network build diagram */

@@ -29,12 +29,12 @@ describe('Learn pages in the store', () => {
   });
 
   it('opens a Learn page from the hash and is safe to sync twice', () => {
-    store().syncFromHash('#learn/hw-3');
+    store().syncFromHash('#learn/hw-1');
     expect(store().view).toBe('learn');
-    expect(store().learnKey).toBe('hw-3');
-    store().syncFromHash('#learn/hw-3');
+    expect(store().learnKey).toBe('hw-1');
+    store().syncFromHash('#learn/hw-1');
     expect(store().view).toBe('learn');
-    expect(store().learnKey).toBe('hw-3');
+    expect(store().learnKey).toBe('hw-1');
   });
 
   it('falls back to the curriculum for an unknown Learn page', () => {
@@ -42,7 +42,15 @@ describe('Learn pages in the store', () => {
     expect(store().view).toBe('curriculum');
   });
 
-  it('sends a locked Final Lesson back to the curriculum (Learn page and quiz)', () => {
+  it('sends a locked lesson or Final Lesson back to the curriculum (Learn page and quiz)', () => {
+    store().syncFromHash('#learn/hw-2');
+    expect(store().view).toBe('curriculum');
+    expect(store().learnKey).toBeNull();
+
+    store().syncFromHash('#quiz/hw-2');
+    expect(store().view).toBe('curriculum');
+    expect(store().quiz).toBeNull();
+
     store().syncFromHash('#learn/hw-6');
     expect(store().view).toBe('curriculum');
     expect(store().learnKey).toBeNull();
@@ -115,16 +123,21 @@ describe('quiz results and lesson completion', () => {
     expect(store().view).toBe('learn');
   });
 
-  it('points to the Final Lesson once lesson 5 is done and everything before it is complete', () => {
+  it('blocks skipping ahead to lesson 5 when lessons 1 to 4 are still incomplete', () => {
+    store().syncFromHash('#quiz/hw-5');
+    expect(store().view).toBe('curriculum');
+    expect(store().quiz).toBeNull();
+    expect(store().toastMessage).toBe('Finish the earlier lessons to unlock this one.');
+
+    for (const n of [1, 2]) completeLesson(`hw-${n}`);
+    store().syncFromHash('#learn/hw-4');
+    expect(store().view).toBe('curriculum');
+  });
+
+  it('says what is still needed when the Final Lesson is still locked after completing lesson 5', () => {
     for (const n of [1, 2, 3, 4]) completeLesson(`hw-${n}`);
     completeLesson('hw-5');
     expect(store().completion?.next[0]).toBe('Final Lesson: Build a PC');
     expect(store().completion?.next[1]).not.toContain('to unlock');
-  });
-
-  it('says what is still needed when the Final Lesson is still locked', () => {
-    completeLesson('hw-5'); // lessons 1 to 4 are not done yet
-    expect(store().completion?.next[0]).toBe('Final Lesson: Build a PC');
-    expect(store().completion?.next[1]).toBe('Finish lessons 1 to 5 to unlock');
   });
 });

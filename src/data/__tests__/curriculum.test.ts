@@ -42,12 +42,16 @@ describe('curriculum structure (matches the lesson documents)', () => {
 });
 
 describe('locks are derived from completion', () => {
-  it('locks each Final Lesson at the start, with the right message', () => {
+  it('locks lessons sequentially from Lesson 2 through the Final Lesson at the start', () => {
+    expect(getTrackProgress('hw', []).lessons[1].lockMessage).toBe('Finish lesson 1 to unlock');
     expect(getTrackProgress('hw', []).lessons[5].lockMessage).toBe('Finish lessons 1 to 5 to unlock');
     expect(getTrackProgress('net', []).lessons[4].lockMessage).toBe('Finish lessons 1 to 4 to unlock');
+    expect(isLessonKeyLocked('hw-1', [])).toBe(false);
+    expect(isLessonKeyLocked('hw-2', [])).toBe(true);
+    expect(isLessonKeyLocked('hw-3', [])).toBe(true);
     expect(isLessonKeyLocked('hw-6', [])).toBe(true);
     expect(isLessonKeyLocked('net-5', [])).toBe(true);
-    expect(isLessonKeyLocked('hw-3', [])).toBe(false);
+    expect(isLessonKeyLocked('hw-2', [done('hw-1')])).toBe(false);
   });
 
   it('unlocks the Hardware Final Lesson only after lessons 1 to 5', () => {
