@@ -738,6 +738,7 @@ export function placePart(
   slotId: PcSlotId,
   draggedPart?: PcComponentId,
   board: MotherboardData = DEFAULT_MOTHERBOARD,
+  options?: { hideHints?: boolean },
 ): PlaceResult {
   const isRamSlot = (RAM_SLOT_IDS as readonly string[]).includes(slotId);
 
@@ -819,7 +820,9 @@ export function placePart(
         state: {
           ...pc,
           bad: pc.bad + 1,
-          message: 'Not there. Apply thermal paste on top of the locked CPU.',
+          message: options?.hideHints
+            ? 'Not there. That part does not belong in this slot.'
+            : 'Not there. Apply thermal paste on top of the locked CPU.',
         },
       };
     }
@@ -833,7 +836,9 @@ export function placePart(
         state: {
           ...pc,
           bad: pc.bad + 1,
-          message: 'Not there. Place the M.2 screw on the M.2 standoff.',
+          message: options?.hideHints
+            ? 'Not there. That part does not belong in this slot.'
+            : 'Not there. Place the M.2 screw on the M.2 standoff.',
         },
       };
     }
@@ -897,7 +902,9 @@ export function placePart(
       state: {
         ...pc,
         bad: pc.bad + 1,
-        message: `Not there. ${PC_HINTS[component.type as keyof typeof PC_HINTS] ?? 'Check the matching slot.'}`,
+        message: options?.hideHints
+          ? 'Not there. That part does not belong in this slot.'
+          : `Not there. ${PC_HINTS[component.type as keyof typeof PC_HINTS] ?? 'Check the matching slot.'}`,
       },
     };
   }

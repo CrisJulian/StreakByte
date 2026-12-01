@@ -43,9 +43,6 @@ function LessonFigure({
         </div>
         <figcaption className="font-sans font-normal text-[14px] leading-[1.65] text-ink/85">
           {image.caption}
-          {image.credit ? (
-            <span className="block mt-0.5 text-[14px] text-muted">{image.credit}</span>
-          ) : null}
         </figcaption>
       </figure>
     );

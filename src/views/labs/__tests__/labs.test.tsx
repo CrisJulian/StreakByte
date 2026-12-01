@@ -451,7 +451,23 @@ describe('Interactive Labs (PcBuildLab & NetworkBuildLab)', () => {
 
     render(<LessonPlayerView />);
     expect(screen.getByText('5:00')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Hint/i })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Hint/i })).not.toBeInTheDocument();
+
+    // Wrong-slot placement in Timed mode records a mistake without leaking the target slot name
+    act(() => {
+      useStreakByteStore.getState().placePcPart('A1', 'gpu');
+    });
+    expect(useStreakByteStore.getState().pc.bad).toBe(1);
+    expect(screen.getByText('Not there. That part does not belong in this slot.')).toBeInTheDocument();
+
+    // Switching to Network lab in Timed mode also hides the Hint button and strips wrong-slot hints
+    await user.click(screen.getByRole('button', { name: 'Final Lesson: Build a Network' }));
+    expect(screen.queryByRole('button', { name: /Hint/i })).not.toBeInTheDocument();
+    act(() => {
+      useStreakByteStore.getState().placeNetworkDevice('pc', 'router');
+    });
+    expect(useStreakByteStore.getState().net.bad).toBe(1);
+    expect(screen.getByText('Wrong slot. That device does not belong here.')).toBeInTheDocument();
 
     // Tick down to 0
     act(() => {

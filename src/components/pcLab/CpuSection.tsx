@@ -16,6 +16,7 @@ interface CpuSectionProps {
   installedCpuSocket: string;
   pc: PcBuildState;
   draggingComponent: PcComponentData | null;
+  hideHints?: boolean;
   disabled: boolean;
   onActivateSlot: (slotId: PcSlotId) => void;
   onToggleLever: () => void;
@@ -30,6 +31,7 @@ export function CpuSection({
   installedCpuSocket,
   pc,
   draggingComponent,
+  hideHints = false,
   disabled,
   onActivateSlot,
   onToggleLever,
@@ -117,6 +119,7 @@ export function CpuSection({
           pc={pc}
           hinted={pc.hintSlots.includes('CPU')}
           hintTick={pc.hintTick}
+          hideHints={hideHints}
           onActivate={() => onActivateSlot('CPU')}
         >
           <CpuSocketFrameSvg
@@ -187,6 +190,7 @@ export function CpuSection({
           pc={pc}
           hinted={pc.hintSlots.includes('COOLER')}
           hintTick={pc.hintTick}
+          hideHints={hideHints}
           onPointerDown={startPasteHold}
           onPointerUp={() => stopPasteHold(true)}
           onPointerCancel={() => stopPasteHold(false)}

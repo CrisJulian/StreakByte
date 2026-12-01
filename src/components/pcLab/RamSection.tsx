@@ -10,6 +10,7 @@ interface RamSectionProps {
   ramSeatHoldMs: number;
   pc: PcBuildState;
   draggingComponent: PcComponentData | null;
+  hideHints?: boolean;
   disabled: boolean;
   onActivateSlot: (slotId: PcSlotId) => void;
   onToggleRamClips: (slotId: RamSlotId) => void;
@@ -24,6 +25,7 @@ export function RamSection({
   ramSeatHoldMs,
   pc,
   draggingComponent,
+  hideHints = false,
   disabled,
   onActivateSlot,
   onToggleRamClips,
@@ -94,6 +96,7 @@ export function RamSection({
             pc={pc}
             hinted={pc.hintSlots.includes(slot.slotId)}
             hintTick={pc.hintTick}
+            hideHints={hideHints}
             onPointerDown={() => startRamHold(ramId)}
             onPointerUp={cancelRamHold}
             onPointerCancel={cancelRamHold}

@@ -161,4 +161,17 @@ describe('network rules', () => {
   it('floors accuracy at 60', () => {
     expect(scoreNetworkBuild({ ...createInitialNetState(), bad: 9 }).accuracyPct).toBe(60);
   });
+
+  it('strips wrong-slot and wrong-cable location hints when hideHints is true', () => {
+    const wrongDevice = placeDevice(createInitialNetState(), 'pc', 'router', { hideHints: true });
+    expect(wrongDevice.placed).toBe(false);
+    expect(wrongDevice.state.bad).toBe(1);
+    expect(wrongDevice.state.message).toBe('Wrong slot. That device does not belong here.');
+
+    const withRouter = placeDevice(createInitialNetState(), 'router', 'router').state;
+    const wrongCable = wireLink(withRouter, 'wan', 'eth', { hideHints: true });
+    expect(wrongCable.wired).toBe(false);
+    expect(wrongCable.state.bad).toBe(1);
+    expect(wrongCable.state.message).toBe('Wrong cable for this link.');
+  });
 });

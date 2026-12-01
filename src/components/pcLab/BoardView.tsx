@@ -36,6 +36,7 @@ interface BoardViewProps {
   activeRegion?: BoardRegionId;
   maxZoom?: number;
   hideOverviewLabels?: boolean;
+  hideHints?: boolean;
   disabled?: boolean;
   onActivateSlot: (slotId: PcSlotId) => void;
   onToggleLever: () => void;
@@ -59,6 +60,7 @@ export function BoardView({
   activeRegion = 'overview',
   maxZoom,
   hideOverviewLabels = false,
+  hideHints = false,
   disabled = false,
   onActivateSlot,
   onToggleLever,
@@ -209,6 +211,7 @@ export function BoardView({
           installedCpuSocket={installedCpuSocket}
           pc={pc}
           draggingComponent={draggingComponent}
+          hideHints={hideHints}
           disabled={disabled}
           onActivateSlot={onActivateSlot}
           onToggleLever={onToggleLever}
@@ -224,6 +227,7 @@ export function BoardView({
         ramSeatHoldMs={board.ramSeatHoldMs}
         pc={pc}
         draggingComponent={draggingComponent}
+        hideHints={hideHints}
         disabled={disabled}
         onActivateSlot={onActivateSlot}
         onToggleRamClips={onToggleRamClips}
@@ -239,6 +243,7 @@ export function BoardView({
           m2Slot={m2Slot}
           pc={pc}
           draggingComponent={draggingComponent}
+          hideHints={hideHints}
           disabled={disabled}
           onActivateSlot={onActivateSlot}
           onRemoveM2Screw={onRemoveM2Screw}
@@ -256,6 +261,7 @@ export function BoardView({
           pcieSlot={pcieSlot}
           pc={pc}
           draggingComponent={draggingComponent}
+          hideHints={hideHints}
           disabled={disabled}
           onActivateSlot={onActivateSlot}
           onToggleGpuLatch={onToggleGpuLatch}

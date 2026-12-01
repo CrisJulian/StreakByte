@@ -89,6 +89,7 @@ export function placeDevice(
   net: NetworkLabState,
   spot: NetDeviceId,
   draggedDevice?: NetDeviceId,
+  options?: { hideHints?: boolean },
 ): { state: NetworkLabState; placed: boolean } {
   const dev = draggedDevice ?? net.selectedDevice;
 
@@ -105,7 +106,9 @@ export function placeDevice(
       state: {
         ...net,
         bad: net.bad + 1,
-        message: `${NET_DEVICE_NAMES[dev]} belongs on the ${NET_DEVICE_NAMES[dev]} slot.`,
+        message: options?.hideHints
+          ? 'Wrong slot. That device does not belong here.'
+          : `${NET_DEVICE_NAMES[dev]} belongs on the ${NET_DEVICE_NAMES[dev]} slot.`,
       },
     };
   }
@@ -158,6 +161,7 @@ export function wireLink(
   net: NetworkLabState,
   linkId: NetLinkId,
   draggedCable?: CableType,
+  options?: { hideHints?: boolean },
 ): { state: NetworkLabState; wired: boolean } {
   const cable = draggedCable ?? net.selectedCable;
   if (!cable) {
@@ -191,7 +195,9 @@ export function wireLink(
         ...net,
         bad: net.bad + 1,
         issues: [...issues],
-        message: 'Plug Fiber or Coax into the ISP → Router WAN port (Cat6 is for local LAN links).',
+        message: options?.hideHints
+          ? 'Wrong cable for this link.'
+          : 'Plug Fiber or Coax into the ISP → Router WAN port (Cat6 is for local LAN links).',
       },
     };
   }
@@ -204,7 +210,9 @@ export function wireLink(
         ...net,
         bad: net.bad + 1,
         issues: [...issues],
-        message: `Use Ethernet (Cat6) for ${NET_LINK_LABELS[linkId]} — Fiber/Coax belongs on the WAN line.`,
+        message: options?.hideHints
+          ? 'Wrong cable for this link.'
+          : `Use Ethernet (Cat6) for ${NET_LINK_LABELS[linkId]} — Fiber/Coax belongs on the WAN line.`,
       },
     };
   }

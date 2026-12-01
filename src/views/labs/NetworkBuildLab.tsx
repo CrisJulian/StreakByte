@@ -302,23 +302,22 @@ export function NetworkBuildLab() {
   const completeNetworkBuild = useStreakByteStore((s) => s.completeNetworkBuild);
 
   const availableXp = calculateTotalXp(completions, LESSON_XP_BY_KEY, labBonusXp, xpSpent);
+  const isTimedMode = labSessionMode === 'timed';
   const hintUsedForStep = isNetworkHintUsedForCurrentStep(net);
   const hasRemainingStep = currentNetworkHintStep(net) !== null;
   const hasHint = hasNextNetworkHint(net);
   const notEnoughXp = availableXp < LAB_HINT_COST_XP;
   const hintDisabled =
-    labTimedOut || labSessionMode === 'timed' || !hasRemainingStep || hintUsedForStep || notEnoughXp;
+    labTimedOut || !hasRemainingStep || hintUsedForStep || notEnoughXp;
   const hintTitle = labTimedOut
     ? 'Time is up'
-    : labSessionMode === 'timed'
-      ? 'Hints are disabled in Timed mode'
-      : !hasRemainingStep
-        ? 'All topology and IP steps are complete — run Test connection'
-        : hintUsedForStep
-          ? 'Hint already unlocked for this step — complete this step to unlock the next hint'
-          : !hasHint || notEnoughXp
-            ? `Need ${LAB_HINT_COST_XP} XP to buy a hint (you have ${availableXp} XP)`
-            : `Buy next-step hint for ${LAB_HINT_COST_XP} XP`;
+    : !hasRemainingStep
+      ? 'All topology and IP steps are complete — run Test connection'
+      : hintUsedForStep
+        ? 'Hint already unlocked for this step — complete this step to unlock the next hint'
+        : !hasHint || notEnoughXp
+          ? `Need ${LAB_HINT_COST_XP} XP to buy a hint (you have ${availableXp} XP)`
+          : `Buy next-step hint for ${LAB_HINT_COST_XP} XP`;
 
   const [draggingDev, setDraggingDev] = useState<NetDeviceId | null>(null);
   const [draggingCable, setDraggingCable] = useState<CableType | null>(null);
@@ -921,17 +920,19 @@ export function NetworkBuildLab() {
             </div>
           )}
 
-          <div className="grid grid-cols-[auto_1fr] gap-2">
-            <button
-              type="button"
-              disabled={hintDisabled}
-              onClick={triggerNetworkHint}
-              title={hintTitle}
-              className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3.5 border border-line bg-panel text-ink font-bold text-[11px] uppercase tracking-[0.06em] cursor-pointer transition-colors hover:border-ink hover:bg-panel2 disabled:opacity-45 disabled:cursor-not-allowed"
-            >
-              <Icon name="bulb" className="w-4 h-4" />
-              {hintUsedForStep ? 'Hint used' : `Hint · ${LAB_HINT_COST_XP} XP`}
-            </button>
+          <div className={isTimedMode ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-[auto_1fr] gap-2'}>
+            {!isTimedMode && (
+              <button
+                type="button"
+                disabled={hintDisabled}
+                onClick={triggerNetworkHint}
+                title={hintTitle}
+                className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3.5 border border-line bg-panel text-ink font-bold text-[11px] uppercase tracking-[0.06em] cursor-pointer transition-colors hover:border-ink hover:bg-panel2 disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                <Icon name="bulb" className="w-4 h-4" />
+                {hintUsedForStep ? 'Hint used' : `Hint · ${LAB_HINT_COST_XP} XP`}
+              </button>
+            )}
             {net.pingPassed ? (
               <button
                 type="button"
