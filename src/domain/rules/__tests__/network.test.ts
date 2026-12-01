@@ -3,6 +3,7 @@ import {
   createInitialNetState,
   currentNetworkHintStep,
   deriveNetworkStepFlags,
+  getNetworkChecklistSubSteps,
   hasNextNetworkHint,
   isNetworkBuildComplete,
   isNetworkHintUsedForCurrentStep,
@@ -162,16 +163,25 @@ describe('network rules', () => {
     expect(scoreNetworkBuild({ ...createInitialNetState(), bad: 9 }).accuracyPct).toBe(60);
   });
 
-  it('strips wrong-slot and wrong-cable location hints when hideHints is true', () => {
-    const wrongDevice = placeDevice(createInitialNetState(), 'pc', 'router', { hideHints: true });
-    expect(wrongDevice.placed).toBe(false);
-    expect(wrongDevice.state.bad).toBe(1);
-    expect(wrongDevice.state.message).toBe('Wrong slot. That device does not belong here.');
+  it('keeps specific LAN sub-steps locked until unlocked with XP and updates sub-step progress live', () => {
+    let s = createInitialNetState();
+    let groups = getNetworkChecklistSubSteps(s);
+    expect(groups[0].unlocked).toBe(false);
+    expect(groups[1].unlocked).toBe(false);
 
-    const withRouter = placeDevice(createInitialNetState(), 'router', 'router').state;
-    const wrongCable = wireLink(withRouter, 'wan', 'eth', { hideHints: true });
-    expect(wrongCable.wired).toBe(false);
-    expect(wrongCable.state.bad).toBe(1);
-    expect(wrongCable.state.message).toBe('Wrong cable for this link.');
+    // Purchasing a hint for place-router unlocks the Place 4 devices specific sub-steps
+    s = nextNetworkHint(s);
+    expect(s.unlockedHintSteps).toEqual(['place-router']);
+    groups = getNetworkChecklistSubSteps(s);
+    expect(groups[0].unlocked).toBe(true);
+    expect(groups[1].unlocked).toBe(false);
+
+    // Advancing stays unlocked for Place 4 devices while keeping Wire WAN & uplink locked
+    s = placeDevice(s, 'router', 'router').state;
+    groups = getNetworkChecklistSubSteps(s);
+    expect(groups[0].unlocked).toBe(true);
+    expect(groups[0].subSteps?.[0]).toMatchObject({ id: 'place-router', done: true });
+    expect(groups[0].subSteps?.[1]).toMatchObject({ id: 'place-switch', done: false });
+    expect(groups[1].unlocked).toBe(false);
   });
 });

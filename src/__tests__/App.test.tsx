@@ -25,6 +25,12 @@ describe('App integration', () => {
     // Enter app via local guest store action for offline integration test
     act(() => {
       useStreakByteStore.getState().loginAsGuest();
+      useStreakByteStore.setState((s) => ({
+        dailyActivity: {
+          ...s.dailyActivity,
+          activeQuestIds: ['daily-quiz', 'daily-lab', 'daily-arena', 'daily-buddy'],
+        },
+      }));
     });
 
     // Initial Dashboard (streak card hidden until top-bar pill is clicked)

@@ -292,6 +292,7 @@ export interface PcBuildState {
   caseHintTargets: CaseSlotId[];
   hintTick: number;
   hintedStep: PcHintStep | null;
+  unlockedHintSteps?: PcHintStep[];
   lastPlacedSlot: PcSlotId | CaseSlotId | null;
   lastPlacedTick: number;
 }
@@ -337,6 +338,7 @@ export interface NetworkLabState {
   hintTarget: NetDeviceId | NetLinkId | null;
   hintTick: number;
   hintedStep: NetworkHintStep | null;
+  unlockedHintSteps?: NetworkHintStep[];
 }
 
 export interface CompletionSummary {

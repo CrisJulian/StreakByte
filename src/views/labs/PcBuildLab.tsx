@@ -62,6 +62,7 @@ import {
   isBoardStageComplete,
   isPcBuildComplete,
   isPcHintUsedForCurrentStep,
+  isPcStepHintUnlocked,
   TOTAL_PC_STEPS,
 } from '../../domain/rules/pcBuild';
 import { committedRamCount, getRamSubSteps } from '../../domain/rules/ramSlot';
@@ -249,15 +250,40 @@ export function PcBuildLab() {
   const gpuScrewComponent = PC_COMPONENTS.find((p) => p.id === 'gpu_bracket_screw');
 
   const steps: ChecklistStepItem[] = [
-    { id: 'cpu', label: 'Install CPU', done: pc.cpu, subSteps: cpuSubSteps },
-    { id: 'cooler', label: 'Mount cooler', done: pc.cooler, subSteps: coolerSubSteps },
-    { id: 'ram', label: 'Insert RAM', done: ramSeatedCount >= 2, subSteps: ramSubSteps },
-    { id: 'm2', label: 'Install M.2 SSD', done: pc.m2, subSteps: m2SubSteps },
+    {
+      id: 'cpu',
+      label: 'Install CPU',
+      done: pc.cpu,
+      subSteps: cpuSubSteps,
+      subStepsUnlocked: isPcStepHintUnlocked(pc, 'cpu'),
+    },
+    {
+      id: 'cooler',
+      label: 'Mount cooler',
+      done: pc.cooler,
+      subSteps: coolerSubSteps,
+      subStepsUnlocked: isPcStepHintUnlocked(pc, 'cooler'),
+    },
+    {
+      id: 'ram',
+      label: 'Insert RAM',
+      done: ramSeatedCount >= 2,
+      subSteps: ramSubSteps,
+      subStepsUnlocked: isPcStepHintUnlocked(pc, 'ram'),
+    },
+    {
+      id: 'm2',
+      label: 'Install M.2 SSD',
+      done: pc.m2,
+      subSteps: m2SubSteps,
+      subStepsUnlocked: isPcStepHintUnlocked(pc, 'm2'),
+    },
     {
       id: 'gpu',
       label: 'Install GPU',
       done: pc.gpu,
       subSteps: gpuSubSteps,
+      subStepsUnlocked: isPcStepHintUnlocked(pc, 'gpu'),
       note: pc.gpu && !pc.gpuState.bracketSecured ? 'Bracket secures in Case stage' : null,
     },
     {
@@ -279,24 +305,28 @@ export function PcBuildLab() {
       label: 'Install board',
       done: pc.caseState.boardStatus === 'board_secured',
       subSteps: caseSubSteps.boardMount,
+      subStepsUnlocked: isPcStepHintUnlocked(pc, 'board_mount'),
     },
     {
       id: 'psu',
       label: 'Install PSU',
       done: pc.caseState.psuStatus === 'psu_secured',
       subSteps: caseSubSteps.psu,
+      subStepsUnlocked: isPcStepHintUnlocked(pc, 'psu'),
     },
     {
       id: 'gpu_bracket',
       label: 'Secure GPU bracket',
       done: pc.gpuState.bracketSecured,
       subSteps: caseSubSteps.gpuBracket,
+      subStepsUnlocked: isPcStepHintUnlocked(pc, 'gpu_bracket'),
     },
     {
       id: 'cables',
       label: 'Connect power cables',
       done: cablesReady,
       subSteps: cableSubSteps,
+      subStepsUnlocked: isPcStepHintUnlocked(pc, 'cables'),
     },
     {
       id: 'power_on',
@@ -816,7 +846,16 @@ export function PcBuildLab() {
         </section>
 
         <div className="grid gap-2.5 min-w-0">
-          <BuildChecklist steps={steps} firstUndoneIdx={firstUndoneIdx} />
+          <BuildChecklist
+            steps={steps}
+            firstUndoneIdx={firstUndoneIdx}
+            availableXp={availableXp}
+            hintCostXp={LAB_HINT_COST_XP}
+            canUnlockSubSteps={!hintDisabled}
+            hintsDisabledByMode={labSessionMode === 'timed'}
+            unlockHintTitle={hintTitle}
+            onUnlockSubSteps={triggerPcHint}
+          />
 
           <p
             role="status"

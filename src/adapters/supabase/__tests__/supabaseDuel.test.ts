@@ -32,11 +32,13 @@ const SAMPLE_ROW = {
   host_ready: false,
   host_score: null,
   host_time_ms: null,
+  host_answers: [],
   guest_id: null,
   guest_name: null,
   guest_ready: false,
   guest_score: null,
   guest_time_ms: null,
+  guest_answers: [],
   started_at: null,
   winner_id: null,
   settled: false,
@@ -85,10 +87,23 @@ describe('supabaseDuel adapter', () => {
     expect(active.status).toBe('active');
 
     mockRpc.mockResolvedValueOnce({
-      data: { ...SAMPLE_ROW, status: 'finished', winner_id: 'u-1', settled: true },
+      data: {
+        ...SAMPLE_ROW,
+        status: 'finished',
+        winner_id: 'u-1',
+        settled: true,
+        host_answers: [2, 1],
+        guest_answers: [0, 1],
+      },
       error: null,
     });
-    const finished = await supabaseDuel.submitResult('d-1', 2, 8500);
+    const finished = await supabaseDuel.submitResult('d-1', 2, 8500, [2, 1]);
+    expect(mockRpc).toHaveBeenLastCalledWith('submit_duel_result', {
+      p_duel_id: 'd-1',
+      p_score: 2,
+      p_time_ms: 8500,
+      p_answers: [2, 1],
+    });
     expect(finished).toMatchObject({
       status: 'finished',
       winnerId: 'u-1',
@@ -97,7 +112,28 @@ describe('supabaseDuel adapter', () => {
       fullByteBonusXp: 25,
       shieldAwarded: true,
       shieldConsumed: false,
+      hostAnswers: [2, 1],
+      guestAnswers: [0, 1],
     });
+  });
+
+  it('falls back to legacy 3-arg submit_duel_result RPC on PGRST202', async () => {
+    mockRpc
+      .mockResolvedValueOnce({ data: null, error: { code: 'PGRST202', message: 'Not found' } })
+      .mockResolvedValueOnce({
+        data: { ...SAMPLE_ROW, status: 'finished', winner_id: 'u-1', settled: true },
+        error: null,
+      });
+
+    const res = await supabaseDuel.submitResult('d-1', 1, 7000, [0, 2]);
+    expect(mockRpc).toHaveBeenCalledTimes(2);
+    expect(mockRpc).toHaveBeenNthCalledWith(2, 'submit_duel_result', {
+      p_duel_id: 'd-1',
+      p_score: 1,
+      p_time_ms: 7000,
+    });
+    expect(res.hostAnswers).toEqual([]);
+    expect(res.guestAnswers).toEqual([]);
   });
 
   it('lists open classroom duels waiting for a challenger', async () => {
@@ -160,6 +196,79 @@ describe('supabaseDuel adapter', () => {
     });
 
     sub.unsubscribe();
+    expect(mockRemoveChannel).toHaveBeenCalledWith(channelObj);
+  });
+
+  it('filters out stale classroom duels and throws when listing fails', async () => {
+    const freshCreatedAt = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+    const staleCreatedAt = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
+    mockFrom.mockReturnValue({
+      select: () => ({
+        in: () => ({
+          eq: () => ({
+            is: () => ({
+              order: () => ({
+                limit: vi.fn().mockResolvedValue({
+                  data: [
+                    { ...SAMPLE_ROW, id: 'fresh-1', created_at: freshCreatedAt },
+                    { ...SAMPLE_ROW, id: 'stale-1', created_at: staleCreatedAt },
+                  ],
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    });
+
+    const open = await supabaseDuel.listOpenClassroomDuels(['c-1']);
+    expect(open.map((r) => r.id)).toEqual(['fresh-1']);
+
+    mockFrom.mockReturnValueOnce({
+      select: () => ({
+        in: () => ({
+          eq: () => ({
+            is: () => ({
+              order: () => ({
+                limit: vi.fn().mockResolvedValue({ data: null, error: { message: 'RLS error' } }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    });
+
+    await expect(supabaseDuel.listOpenClassroomDuels(['c-1'])).rejects.toThrow('RLS error');
+  });
+
+  it('subscribes to classroom duel postgres changes and triggers refresh callback', () => {
+    let changeHandler: ((payload: { new?: unknown; old?: unknown }) => void) | undefined;
+    const channelObj = {
+      on: vi.fn((_event: string, _filter: unknown, cb: (payload: { new?: unknown; old?: unknown }) => void) => {
+        changeHandler = cb;
+        return channelObj;
+      }),
+      subscribe: vi.fn().mockReturnThis(),
+    };
+    mockChannel.mockReturnValue(channelObj);
+
+    const onChange = vi.fn();
+    const unsubscribe = supabaseDuel.subscribeClassroomDuels(['c-1'], onChange);
+
+    // Matching classroom change -> triggers
+    changeHandler?.({ new: { classroom_id: 'c-1' }, old: {} });
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    // Unrelated private duel insert -> ignored
+    changeHandler?.({ new: { classroom_id: null }, old: {} });
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    // Partial update/delete payload without classroom_id -> triggers refresh safely
+    changeHandler?.({ new: {}, old: { id: 'fresh-1' } });
+    expect(onChange).toHaveBeenCalledTimes(2);
+
+    unsubscribe();
     expect(mockRemoveChannel).toHaveBeenCalledWith(channelObj);
   });
 });
