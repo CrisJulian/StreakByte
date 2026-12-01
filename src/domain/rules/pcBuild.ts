@@ -523,6 +523,53 @@ export function seatRamStick(
   };
 }
 
+export function removeRamStick(
+  pc: PcBuildState,
+  slotId: RamSlotId,
+  board: MotherboardData = DEFAULT_MOTHERBOARD,
+): PlaceResult {
+  if (pc.caseState.boardStatus !== 'not_placed') {
+    return {
+      placed: false,
+      state: {
+        ...pc,
+        message: 'Cannot remove RAM after the board is inside the case.',
+      },
+    };
+  }
+  const res = transitionRamSlot(pc.ramSlots[slotId], { type: 'REMOVE_RAM' });
+  if (res.error) {
+    return {
+      placed: false,
+      state: { ...pc, message: res.error },
+    };
+  }
+
+  const wasSeated = pc.ramSlots[slotId] === 'seated';
+  const nextRamSlots = { ...pc.ramSlots, [slotId]: res.nextState };
+  const nextRam = seatedRamMap(nextRamSlots);
+  const dual = checkDualChannelRam(nextRamSlots, board.ramDualChannelSlots);
+  const ramWarnings = dual.warning ? [dual.warning] : [];
+
+  const next = withDerivedEvaluation(
+    {
+      ...pc,
+      stage: 'board',
+      ramSlots: nextRamSlots,
+      ram: nextRam,
+      ramWarnings,
+      selectedPart: null,
+      hintSlots: [],
+      caseHintTargets: [],
+      hintedStep: null,
+      ok: wasSeated ? Math.max(0, pc.ok - 1) : pc.ok,
+      message: `Removed DDR5 RAM from slot ${slotId}. Place it in another slot or close the clips.`,
+    },
+    board,
+  );
+  return { placed: true, state: next };
+}
+
 export function removeM2Screw(pc: PcBuildState): PlaceResult {
   const res = transitionM2Slot(pc.m2State, { type: 'REMOVE_SCREW' });
   if (res.error) {
@@ -722,6 +769,21 @@ export function placePart(
       pc.selectedPart === 'gpu_long_x16')
   ) {
     return seatGpuCard(pc, board);
+  }
+
+  if (
+    !draggedPart &&
+    !pc.selectedPart &&
+    isRamSlot &&
+    pc.ramSlots[slotId as RamSlotId] === 'seated'
+  ) {
+    return {
+      placed: false,
+      state: {
+        ...pc,
+        message: `RAM stick in ${slotId} is seated. Click its clips or use Remove RAM ${slotId} to move it.`,
+      },
+    };
   }
 
   const componentId = draggedPart ?? pc.selectedPart;

@@ -97,6 +97,7 @@ export function PcBuildLab() {
   const wipeThermalPaste = useStreakByteStore((s) => s.wipeThermalPaste);
   const toggleRamClips = useStreakByteStore((s) => s.toggleRamClips);
   const seatRamStick = useStreakByteStore((s) => s.seatRamStick);
+  const removeRamStick = useStreakByteStore((s) => s.removeRamStick);
   const removeM2Screw = useStreakByteStore((s) => s.removeM2Screw);
   const pressM2Flat = useStreakByteStore((s) => s.pressM2Flat);
   const fastenM2Screw = useStreakByteStore((s) => s.fastenM2Screw);
@@ -206,6 +207,9 @@ export function PcBuildLab() {
   const ramSeatedCount = Object.keys(pc.ram).length;
   const ramCommitted = committedRamCount(pc.ramSlots);
   const ramLeft = 2 - ramCommitted;
+  const occupiedRamSlots = (['A1', 'A2', 'B1', 'B2'] as RamSlotId[]).filter(
+    (id) => pc.ramSlots[id] === 'placed_unseated' || pc.ramSlots[id] === 'seated',
+  );
   const installedCount = installedPcPartsCount(pc);
   const boardComplete = isBoardStageComplete(pc);
   const allInstalled = isPcBuildComplete(pc);
@@ -757,6 +761,7 @@ export function PcBuildLab() {
               onApplyPaste={(durationMs) => applyThermalPaste(durationMs)}
               onToggleRamClips={(slotId) => toggleRamClips(slotId)}
               onSeatRamStick={(slotId) => seatRamStick(slotId)}
+              onRemoveRamStick={(slotId) => removeRamStick(slotId)}
               onRemoveM2Screw={() => removeM2Screw()}
               onPressM2Flat={() => pressM2Flat()}
               onFastenM2Screw={() => fastenM2Screw()}
@@ -780,37 +785,6 @@ export function PcBuildLab() {
               onActivatePsuPort={handleActivatePsuPort}
               onActivateHeader={handleActivateHeader}
             />
-          )}
-
-          {pc.stage === 'board' && boardComplete && (
-            <div
-              role="status"
-              className="sb-pop mt-3 px-3.5 py-2 border border-cyan bg-panel text-ink font-mono text-xs font-bold flex items-center justify-between gap-2 flex-wrap"
-            >
-              <span>Board assembly complete (5/5)</span>
-              <button
-                type="button"
-                disabled={labTimedOut}
-                onClick={() => enterPcCaseStage()}
-                className="sb-cut-sm min-h-9 px-3.5 border border-cyan bg-cyan text-cyan-ink font-bold text-[11px] uppercase tracking-[0.06em] cursor-pointer hover:brightness-110 disabled:opacity-45 disabled:cursor-not-allowed"
-              >
-                Install the board in the case
-              </button>
-            </div>
-          )}
-
-          {pc.stage === 'board' && !boardComplete && pc.buildMode === 'sandbox' && (
-            <div className="mt-3 px-3.5 py-2 border border-line bg-panel text-ink font-mono text-xs flex items-center justify-between gap-2 flex-wrap">
-              <span className="text-muted">Sandbox: enter the case early to test POST failures.</span>
-              <button
-                type="button"
-                disabled={labTimedOut}
-                onClick={() => enterPcCaseStage()}
-                className="min-h-8 px-3 border border-line bg-panel2 text-ink font-bold text-[10.5px] uppercase tracking-[0.06em] cursor-pointer hover:border-ink disabled:opacity-45 disabled:cursor-not-allowed"
-              >
-                Enter case stage early
-              </button>
-            </div>
           )}
 
           {pc.stage === 'case' && (
@@ -958,30 +932,43 @@ export function PcBuildLab() {
             </div>
           ) : null}
 
-          {pc.stage === 'board' && canReturnOrSwap && (pc.cooler || gpuInserted) && (
-            <div className="flex items-center justify-end gap-1.5 flex-wrap">
-              {pc.cooler && (
-                <button
-                  type="button"
-                  disabled={labTimedOut}
-                  onClick={() => swapPcCooler()}
-                  className="min-h-7 px-2.5 border border-line bg-panel text-muted font-mono text-[10px] font-bold uppercase tracking-[0.05em] cursor-pointer hover:text-ink hover:border-ink"
-                >
-                  Swap cooler
-                </button>
-              )}
-              {gpuInserted && (
-                <button
-                  type="button"
-                  disabled={labTimedOut}
-                  onClick={() => swapPcGpu()}
-                  className="min-h-7 px-2.5 border border-line bg-panel text-muted font-mono text-[10px] font-bold uppercase tracking-[0.05em] cursor-pointer hover:text-ink hover:border-ink"
-                >
-                  Swap GPU
-                </button>
-              )}
-            </div>
-          )}
+          {pc.stage === 'board' &&
+            canReturnOrSwap &&
+            (occupiedRamSlots.length > 0 || pc.cooler || gpuInserted) && (
+              <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                {occupiedRamSlots.map((slotId) => (
+                  <button
+                    key={`remove-ram-${slotId}`}
+                    type="button"
+                    disabled={labTimedOut}
+                    onClick={() => removeRamStick(slotId)}
+                    className="min-h-7 px-2.5 border border-line bg-panel text-muted font-mono text-[10px] font-bold uppercase tracking-[0.05em] cursor-pointer hover:text-ink hover:border-ink disabled:opacity-45 disabled:cursor-not-allowed"
+                  >
+                    Remove RAM {slotId}
+                  </button>
+                ))}
+                {pc.cooler && (
+                  <button
+                    type="button"
+                    disabled={labTimedOut}
+                    onClick={() => swapPcCooler()}
+                    className="min-h-7 px-2.5 border border-line bg-panel text-muted font-mono text-[10px] font-bold uppercase tracking-[0.05em] cursor-pointer hover:text-ink hover:border-ink"
+                  >
+                    Swap cooler
+                  </button>
+                )}
+                {gpuInserted && (
+                  <button
+                    type="button"
+                    disabled={labTimedOut}
+                    onClick={() => swapPcGpu()}
+                    className="min-h-7 px-2.5 border border-line bg-panel text-muted font-mono text-[10px] font-bold uppercase tracking-[0.05em] cursor-pointer hover:text-ink hover:border-ink"
+                  >
+                    Swap GPU
+                  </button>
+                )}
+              </div>
+            )}
 
           <PartTray items={pc.stage === 'board' ? boardTrayItems : caseTrayItems} />
           {pc.stage === 'case' && activeCables.length > 0 && (
@@ -1005,6 +992,37 @@ export function PcBuildLab() {
             </div>
           )}
           <LooseScrewsTray entries={looseScrewEntries} />
+
+          {pc.stage === 'board' && boardComplete && (
+            <div
+              role="status"
+              className="sb-pop px-3.5 py-2 border border-cyan bg-panel text-ink font-mono text-xs font-bold flex items-center justify-between gap-2 flex-wrap"
+            >
+              <span>Board assembly complete (5/5)</span>
+              <button
+                type="button"
+                disabled={labTimedOut}
+                onClick={() => enterPcCaseStage()}
+                className="sb-cut-sm min-h-9 px-3.5 border border-cyan bg-cyan text-cyan-ink font-bold text-[11px] uppercase tracking-[0.06em] cursor-pointer hover:brightness-110 disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                Install the board in the case
+              </button>
+            </div>
+          )}
+
+          {pc.stage === 'board' && !boardComplete && pc.buildMode === 'sandbox' && (
+            <div className="px-3.5 py-2 border border-line bg-panel text-ink font-mono text-xs flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-muted">Sandbox: enter the case early to test POST failures.</span>
+              <button
+                type="button"
+                disabled={labTimedOut}
+                onClick={() => enterPcCaseStage()}
+                className="min-h-8 px-3 border border-line bg-panel2 text-ink font-bold text-[10.5px] uppercase tracking-[0.06em] cursor-pointer hover:border-ink disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                Enter case stage early
+              </button>
+            </div>
+          )}
 
           <div className="flex flex-wrap gap-2">
             <button

@@ -14,6 +14,7 @@ interface RamSectionProps {
   onActivateSlot: (slotId: PcSlotId) => void;
   onToggleRamClips: (slotId: RamSlotId) => void;
   onSeatRamStick: (slotId: RamSlotId) => void;
+  onRemoveRamStick?: (slotId: RamSlotId) => void;
   onHoldActiveChange?: (active: boolean) => void;
   onHoldStateChange?: (hold: { slotId: RamSlotId; progress: number } | null) => void;
 }
@@ -27,6 +28,7 @@ export function RamSection({
   onActivateSlot,
   onToggleRamClips,
   onSeatRamStick,
+  onRemoveRamStick,
   onHoldActiveChange,
   onHoldStateChange,
 }: RamSectionProps) {
@@ -144,6 +146,7 @@ export function RamSection({
             slotState={ramState}
             disabled={disabled}
             onToggle={() => onToggleRamClips(ramId)}
+            onRemove={onRemoveRamStick ? () => onRemoveRamStick(ramId) : undefined}
           />
         );
       })}

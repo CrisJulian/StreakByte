@@ -42,6 +42,7 @@ interface BoardViewProps {
   onApplyPaste: (durationMs?: number) => void;
   onToggleRamClips: (slotId: RamSlotId) => void;
   onSeatRamStick: (slotId: RamSlotId) => void;
+  onRemoveRamStick?: (slotId: RamSlotId) => void;
   onRemoveM2Screw: () => void;
   onPressM2Flat: () => void;
   onFastenM2Screw: () => void;
@@ -64,6 +65,7 @@ export function BoardView({
   onApplyPaste,
   onToggleRamClips,
   onSeatRamStick,
+  onRemoveRamStick,
   onRemoveM2Screw,
   onPressM2Flat,
   onFastenM2Screw,
@@ -226,6 +228,7 @@ export function BoardView({
         onActivateSlot={onActivateSlot}
         onToggleRamClips={onToggleRamClips}
         onSeatRamStick={onSeatRamStick}
+        onRemoveRamStick={onRemoveRamStick}
         onHoldActiveChange={setHoldingRam}
         onHoldStateChange={setRamHold}
       />
