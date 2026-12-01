@@ -168,24 +168,31 @@ export function QuizView() {
             <span className="w-1.5 h-1.5 bg-cyan inline-block" aria-hidden="true" />
             {quizLabel}
           </p>
-          <h1 id="quiz-prompt" className="m-0 mb-5 font-head text-[22px] font-bold leading-snug">
+          <h1 id="quiz-prompt" className="m-0 mb-5 font-head text-2xl font-bold leading-snug">
             {question.prompt}
           </h1>
 
-          <div role="radiogroup" aria-labelledby="quiz-prompt" className="grid gap-2">
+          <div
+            role="radiogroup"
+            aria-labelledby="quiz-prompt"
+            className="grid grid-cols-2 max-[720px]:grid-cols-1 gap-3.5"
+          >
             {question.choices.map((choice, idx) => {
               const isSelected = quiz.selected === idx;
               const isCorrect = idx === question.correctIndex;
               const showCorrect = quiz.submitted && isCorrect;
               const showWrong = quiz.submitted && isSelected && !isCorrect;
 
-              let rowClasses = 'border-line bg-panel';
+              let rowClasses =
+                'border-line bg-panel2/60 text-ink hover:border-cyan hover:bg-you/70';
               if (showCorrect) {
-                rowClasses = 'border-green bg-green/10';
+                rowClasses = 'border-green bg-green/15 text-ink';
               } else if (showWrong) {
-                rowClasses = 'border-red bg-red/10';
+                rowClasses = 'border-red bg-red/15 text-ink';
+              } else if (quiz.submitted) {
+                rowClasses = 'border-line bg-panel text-muted opacity-55';
               } else if (isSelected) {
-                rowClasses = 'border-cyan bg-you';
+                rowClasses = 'border-cyan bg-you text-ink';
               }
 
               return (
@@ -211,34 +218,38 @@ export function QuizView() {
                       ]?.focus();
                     }
                   }}
-                  className={`w-full text-left grid grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-3 px-3.5 py-3 border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan ${rowClasses} ${quiz.submitted ? 'cursor-default' : 'cursor-pointer hover:border-ink hover:bg-panel2'
+                  className={`w-full min-h-[78px] text-left grid grid-cols-[40px_minmax(0,1fr)] items-center gap-3.5 px-4 py-4 border-2 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan ${rowClasses} ${quiz.submitted ? 'cursor-default' : 'cursor-pointer'
                     }`}
                 >
                   <span
                     aria-hidden="true"
-                    className={`grid place-items-center w-8 h-8 border font-bold text-xs font-mono ${showCorrect
+                    className={`grid place-items-center w-10 h-10 border-2 font-extrabold text-sm font-mono shrink-0 ${showCorrect
                         ? 'bg-green text-green-ink border-green'
                         : showWrong
                           ? 'bg-red text-white border-red'
-                          : isSelected
+                          : isSelected && !quiz.submitted
                             ? 'bg-cyan text-cyan-ink border-cyan'
-                            : 'bg-panel2 text-muted border-line'
+                            : 'bg-panel text-muted border-line'
                       }`}
                   >
                     {LETTERS[idx]}
                   </span>
-                  <span className="text-[13px] font-medium leading-snug">{choice}</span>
-                  {showCorrect && (
-                    <span className="inline-flex items-center gap-1 text-green font-bold text-[10.5px] uppercase tracking-[0.05em]">
-                      <Icon name="check" className="w-3.5 h-3.5" strokeWidth={2.5} />
-                      Correct answer
+                  <div className="grid gap-1 min-w-0">
+                    <span className="text-[15px] sm:text-base font-semibold leading-snug">
+                      {choice}
                     </span>
-                  )}
-                  {showWrong && (
-                    <span className="text-red font-bold text-[10.5px] uppercase tracking-[0.05em]">
-                      Your answer
-                    </span>
-                  )}
+                    {showCorrect && (
+                      <span className="inline-flex items-center gap-1 text-green font-bold text-xs uppercase tracking-[0.05em]">
+                        <Icon name="check" className="w-3.5 h-3.5" strokeWidth={2.5} />
+                        Correct answer
+                      </span>
+                    )}
+                    {showWrong && (
+                      <span className="text-red font-bold text-xs uppercase tracking-[0.05em]">
+                        Your answer
+                      </span>
+                    )}
+                  </div>
                 </button>
               );
             })}
@@ -249,7 +260,7 @@ export function QuizView() {
               role="status"
               className="mt-5 p-4 border border-line bg-panel2 flex items-start justify-between gap-3"
             >
-              <div className="text-[12px]">
+              <div className="text-[13px]">
                 <b className={`uppercase tracking-[0.05em] ${wasCorrect ? 'text-green' : 'text-red'}`}>
                   {wasCorrect ? 'Correct!' : 'Not quite.'}
                 </b>{' '}

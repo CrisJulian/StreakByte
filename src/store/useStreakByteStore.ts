@@ -114,7 +114,9 @@ import {
 import {
   claimDailyQuest as claimDailyQuestRule,
   createDailyActivity,
+  DAILY_QUEST_MAX_REROLLS,
   ensureDailyActivity,
+  rerollDailyQuests as rerollDailyQuestsRule,
   type DailyActivityState,
   type DailyQuestId,
 } from '../domain/rules/dailyQuests';
@@ -452,6 +454,7 @@ export interface StreakByteStore {
   levelUpEvent: { level: number; title: string; tick: number } | null;
   dismissLevelUp: () => void;
   claimDailyQuest: (questId: DailyQuestId) => void;
+  rerollDailyQuests: () => void;
   restoreCurrentStreak: () => Promise<void>;
   buyStreakRestore: () => Promise<void>;
 
@@ -843,6 +846,24 @@ export const useStreakByteStore = create<StreakByteStore>()(
         get().showToast(`+${rewardXp} XP claimed!`);
       },
 
+      rerollDailyQuests: () => {
+        const current = get();
+        const today = localDayString();
+        const normalized = ensureDailyActivity(current.dailyActivity, today);
+        const { next, rerolledCount } = rerollDailyQuestsRule(normalized);
+        if (rerolledCount === 0) {
+          get().showToast(
+            normalized.rerollsUsed >= DAILY_QUEST_MAX_REROLLS
+              ? 'No rerolls left today.'
+              : 'All quests are already complete!',
+          );
+          return;
+        }
+        playSfx('combo', { enabled: current.profileSettings.soundEffects, combo: 1 });
+        set({ dailyActivity: next });
+        get().showToast('Swapped in fresh daily quests!');
+      },
+
       setAuthUser: (user) => {
         const prevId = get().authUser?.id ?? null;
         const nextId = user?.id ?? null;
@@ -1167,7 +1188,16 @@ export const useStreakByteStore = create<StreakByteStore>()(
               enabled: get().profileSettings.soundEffects,
             });
           }
-          if (room.id !== LOCAL_TEST_DUEL_ID) {
+          if (room.id === LOCAL_TEST_DUEL_ID) {
+            const today = localDayString();
+            const prevDaily = ensureDailyActivity(get().dailyActivity, today);
+            set({
+              dailyActivity: {
+                ...prevDaily,
+                botDuelsFinished: prevDaily.botDuelsFinished + 1,
+              },
+            });
+          } else {
             const playerScore = room.hostId === authId ? room.hostScore : room.guestScore;
             if (playerScore !== null || room.winnerId === authId) {
               const today = localDayString();
@@ -1178,6 +1208,7 @@ export const useStreakByteStore = create<StreakByteStore>()(
                 dailyActivity: {
                   ...prevDaily,
                   arenaDuelsFinished: prevDaily.arenaDuelsFinished + 1,
+                  arenaDuelsWon: prevDaily.arenaDuelsWon + (room.winnerId === authId ? 1 : 0),
                 },
                 streak: nextStreak,
               });
@@ -2105,7 +2136,13 @@ export const useStreakByteStore = create<StreakByteStore>()(
         const nextXp = calculateTotalXp(nextCompletions, LESSON_XP_BY_KEY, nextBonus, current.xpSpent);
         const nextStreak = recordActivity(current.streak, today);
         const prevDaily = ensureDailyActivity(current.dailyActivity, today);
-        const nextDaily = { ...prevDaily, labsCompleted: prevDaily.labsCompleted + 1 };
+        const usedHints = (current.pc.unlockedHintSteps?.length ?? 0) > 0;
+        const nextDaily = {
+          ...prevDaily,
+          labsCompleted: prevDaily.labsCompleted + 1,
+          pcLabsCompleted: prevDaily.pcLabsCompleted + 1,
+          labsWithoutHints: prevDaily.labsWithoutHints + (usedHints ? 0 : 1),
+        };
         const levelUp = maybeLevelUp(prevXp, nextXp, current.profileSettings.soundEffects);
         if (!levelUp) {
           playSfx('postBeep', { enabled: current.profileSettings.soundEffects });
@@ -2291,7 +2328,13 @@ export const useStreakByteStore = create<StreakByteStore>()(
         const nextXp = calculateTotalXp(nextCompletions, LESSON_XP_BY_KEY, nextBonus, current.xpSpent);
         const nextStreak = recordActivity(current.streak, today);
         const prevDaily = ensureDailyActivity(current.dailyActivity, today);
-        const nextDaily = { ...prevDaily, labsCompleted: prevDaily.labsCompleted + 1 };
+        const usedHints = (current.net.unlockedHintSteps?.length ?? 0) > 0;
+        const nextDaily = {
+          ...prevDaily,
+          labsCompleted: prevDaily.labsCompleted + 1,
+          netLabsCompleted: prevDaily.netLabsCompleted + 1,
+          labsWithoutHints: prevDaily.labsWithoutHints + (usedHints ? 0 : 1),
+        };
         const levelUp = maybeLevelUp(prevXp, nextXp, current.profileSettings.soundEffects);
         if (!levelUp) {
           playSfx('ping', { enabled: current.profileSettings.soundEffects });
@@ -2348,13 +2391,25 @@ export const useStreakByteStore = create<StreakByteStore>()(
         const last = nextQuiz.answers[nextQuiz.answers.length - 1];
         const q = current.quiz.questions[current.quiz.index];
         const mistake = last && !last.correct && q ? buildQuizMistake(q, last.choiceIndex) : null;
-        set({ quiz: nextQuiz, lastMistake: mistake });
         if (last?.correct) {
+          const combo = currentCombo(nextQuiz.answers);
+          const today = localDayString();
+          const prevDaily = ensureDailyActivity(current.dailyActivity, today);
+          set({
+            quiz: nextQuiz,
+            lastMistake: mistake,
+            dailyActivity: {
+              ...prevDaily,
+              quizCorrectAnswers: prevDaily.quizCorrectAnswers + 1,
+              maxQuizCombo: Math.max(prevDaily.maxQuizCombo, combo),
+            },
+          });
           playSfx('combo', {
             enabled: current.profileSettings.soundEffects,
-            combo: currentCombo(nextQuiz.answers),
+            combo,
           });
         } else {
+          set({ quiz: nextQuiz, lastMistake: mistake });
           playSfx('error', { enabled: current.profileSettings.soundEffects });
         }
       },
@@ -2439,7 +2494,12 @@ export const useStreakByteStore = create<StreakByteStore>()(
         const current = get().completedSections;
         const next = recordSectionCompletion(current, lessonKey, sectionIndex);
         if (next === current) return;
-        set({ completedSections: next });
+        const today = localDayString();
+        const prevDaily = ensureDailyActivity(get().dailyActivity, today);
+        set({
+          completedSections: next,
+          dailyActivity: { ...prevDaily, sectionsRead: prevDaily.sectionsRead + 1 },
+        });
         void persistOrQueue(
           get,
           set,

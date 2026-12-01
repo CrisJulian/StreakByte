@@ -26,6 +26,11 @@ describe('ArenaView post-battle review', () => {
     vi.useFakeTimers();
 
     act(() => {
+      useStreakByteStore.getState().setAuthUser({
+        id: 'u-1',
+        email: 'ada@example.com',
+        displayName: 'Ada Lovelace',
+      });
       useStreakByteStore.getState().startBotTestDuel('mixed');
       useStreakByteStore.setState((s) => ({
         activeDuel: s.activeDuel
@@ -42,6 +47,12 @@ describe('ArenaView post-battle review', () => {
 
     render(<ArenaView />);
 
+    // During an active duel, stats bar & lobby header are hidden so the battle stage takes focus
+    expect(screen.queryByRole('region', { name: 'Your Arena record' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Arena' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Battle question stage' })).toBeInTheDocument();
+    expect(screen.getByText('VS')).toBeInTheDocument();
+
     // Intentionally miss questions #2 and #5 (indices 1 and 4), answer the rest right
     for (let i = 0; i < questions.length; i += 1) {
       const q = questions[i];
@@ -56,6 +67,7 @@ describe('ArenaView post-battle review', () => {
       });
     }
 
+    expect(screen.getByRole('region', { name: 'Your Arena record' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Battle Review' })).toBeInTheDocument();
     expect(screen.getAllByText(/6 right · 2 wrong/i)).toHaveLength(2);
     expect(screen.getAllByText('BYTE Bot (Test)').length).toBeGreaterThanOrEqual(1);

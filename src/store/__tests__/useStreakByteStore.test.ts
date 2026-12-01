@@ -310,6 +310,12 @@ describe('useStreakByteStore', () => {
   });
 
   it('tracks daily quest completion, awards XP once per claim, and activates today’s streak', () => {
+    useStreakByteStore.setState((s) => ({
+      dailyActivity: {
+        ...s.dailyActivity,
+        activeQuestIds: ['daily-quiz', 'daily-lab', 'daily-arena', 'daily-buddy'],
+      },
+    }));
     expect(useStreakByteStore.getState().streak.current).toBe(0);
     useStreakByteStore.getState().claimDailyQuest('daily-buddy');
     expect(useStreakByteStore.getState().labBonusXp).toBe(0);
@@ -552,6 +558,12 @@ describe('quiz flow in the store', () => {
     });
     const syncSpy = vi.spyOn(services.progress, 'syncLeaderboardEntry').mockResolvedValue();
     try {
+      useStreakByteStore.setState((s) => ({
+        dailyActivity: {
+          ...s.dailyActivity,
+          activeQuestIds: ['daily-quiz', 'daily-lab', 'daily-arena', 'daily-buddy'],
+        },
+      }));
       const ok = await useStreakByteStore
         .getState()
         .createDuelRoom({ track: 'hw', wagerXp: 0, classroomId: null });
@@ -913,6 +925,12 @@ describe('quiz flow in the store', () => {
       email: 'old@example.com',
       displayName: 'Old User',
     });
+    useStreakByteStore.setState((s) => ({
+      dailyActivity: {
+        ...s.dailyActivity,
+        activeQuestIds: ['daily-quiz', 'daily-lab', 'daily-arena', 'daily-buddy'],
+      },
+    }));
     useStreakByteStore.getState().recordLessonResult('hw-1', 15, 15);
     useStreakByteStore.getState().markLessonSectionCompleted('hw-1', 0);
     useStreakByteStore.getState().sendChatMessage('Explain the RAM key notch');
@@ -938,5 +956,51 @@ describe('quiz flow in the store', () => {
     expect(next.xpSpent).toBe(0);
     expect(next.dailyActivity.studyBuddyMessages).toBe(0);
     expect(next.profileLoaded).toBe(false);
+  });
+
+  it('tracks varied quest counters (sections, quiz streak, bot duels) and rerolls active quests', async () => {
+    useStreakByteStore.setState((s) => ({
+      dailyActivity: {
+        ...s.dailyActivity,
+        activeQuestIds: ['quiz-combo', 'lab-no-hints', 'arena-bot', 'study-sections-2'],
+      },
+    }));
+
+    // Track sectionsRead on reading section check-off (idempotent per section)
+    useStreakByteStore.getState().markLessonSectionCompleted('hw-1', 0);
+    useStreakByteStore.getState().markLessonSectionCompleted('hw-1', 0);
+    useStreakByteStore.getState().markLessonSectionCompleted('hw-1', 1);
+    expect(useStreakByteStore.getState().dailyActivity.sectionsRead).toBe(2);
+
+    // Track quizCorrectAnswers & maxQuizCombo on correct quiz submissions
+    useStreakByteStore.getState().syncFromHash('#quiz/hw-1');
+    for (let i = 0; i < 3; i += 1) {
+      const quiz = useStreakByteStore.getState().quiz!;
+      const q = quiz.questions[quiz.index];
+      useStreakByteStore.getState().selectQuizChoice(q.correctIndex);
+      useStreakByteStore.getState().submitQuizAnswer();
+      useStreakByteStore.getState().nextQuizQuestion();
+    }
+    expect(useStreakByteStore.getState().dailyActivity.quizCorrectAnswers).toBe(3);
+    expect(useStreakByteStore.getState().dailyActivity.maxQuizCombo).toBe(3);
+
+    // Track botDuelsFinished without touching arenaDuelsFinished
+    useStreakByteStore.getState().startBotTestDuel('mixed');
+    await useStreakByteStore.getState().submitDuelResult(6, 10000);
+    expect(useStreakByteStore.getState().dailyActivity.botDuelsFinished).toBe(1);
+    expect(useStreakByteStore.getState().dailyActivity.arenaDuelsFinished).toBe(0);
+
+    // Reroll preserves completed arena-bot & study-sections-2 and swaps incomplete slots
+    useStreakByteStore.getState().rerollDailyQuests();
+    const afterReroll = useStreakByteStore.getState().dailyActivity;
+    expect(afterReroll.rerollsUsed).toBe(1);
+    expect(afterReroll.activeQuestIds[0]).not.toBe('quiz-combo');
+    expect(afterReroll.activeQuestIds[1]).not.toBe('lab-no-hints');
+    expect(afterReroll.activeQuestIds[2]).toBe('arena-bot');
+    expect(afterReroll.activeQuestIds[3]).toBe('study-sections-2');
+
+    // Claiming completed arena-bot awards +35 XP
+    useStreakByteStore.getState().claimDailyQuest('arena-bot');
+    expect(useStreakByteStore.getState().labBonusXp).toBe(35);
   });
 });
