@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_MOTHERBOARD, PC_CASES, getCpuChipBox, type HotspotBox } from '../../../data/pcLabData';
@@ -824,7 +824,18 @@ describe('Art-readiness hitboxes, palette vars, clean SVG art, and Ref Art mode'
     const user = userEvent.setup();
     render(<PcBuildLab />);
 
-    // Checklist shows sub-steps only for the active step initially (Install CPU)
+    // Checklist hides all sub-steps initially until unlocked with XP
+    expect(screen.queryByLabelText('Install CPU sub-steps')).toBeNull();
+    expect(screen.queryByLabelText('Mount cooler sub-steps')).toBeNull();
+    expect(screen.queryByLabelText('Insert RAM sub-steps')).toBeNull();
+
+    // Unlock active step sub-steps with XP -> reveals only active step (Install CPU)
+    act(() => {
+      useStreakByteStore.setState({ labBonusXp: 600 });
+    });
+    await user.click(
+      screen.getByRole('button', { name: /Unlock 3 specific steps for Install CPU \(300 XP\)/i }),
+    );
     expect(screen.getByLabelText('Install CPU sub-steps')).toBeInTheDocument();
     expect(screen.queryByLabelText('Mount cooler sub-steps')).toBeNull();
     expect(screen.queryByLabelText('Insert RAM sub-steps')).toBeNull();

@@ -700,41 +700,41 @@ describe('quiz flow in the store', () => {
     expect(useStreakByteStore.getState().placePcPart('CPU', 'cpu_am5')).toBe(true);
   });
 
-  it('charges 25 XP for PcBuildLab and NetworkBuildLab hints and enforces XP/mode/completion guards', () => {
+  it('charges 300 XP for PcBuildLab and NetworkBuildLab hints and enforces XP/mode/completion guards', () => {
     // 0 XP blocks paid hint without charging
     useStreakByteStore.getState().triggerPcHint();
     expect(useStreakByteStore.getState().xpSpent).toBe(0);
-    expect(useStreakByteStore.getState().toastMessage).toContain('25 XP');
+    expect(useStreakByteStore.getState().toastMessage).toContain('300 XP');
 
     useStreakByteStore.getState().triggerNetworkHint();
     expect(useStreakByteStore.getState().xpSpent).toBe(0);
 
-    // Grant 100 XP -> first PC hint deducts 25 XP, second click on same step costs 0 XP
-    useStreakByteStore.setState({ labBonusXp: 100 });
+    // Grant 1200 XP -> first PC hint deducts 300 XP, second click on same step costs 0 XP
+    useStreakByteStore.setState({ labBonusXp: 1200 });
     useStreakByteStore.getState().triggerPcHint();
-    expect(useStreakByteStore.getState().xpSpent).toBe(25);
+    expect(useStreakByteStore.getState().xpSpent).toBe(300);
     expect(useStreakByteStore.getState().pc.message).toContain('Install the CPU');
 
     useStreakByteStore.getState().triggerPcHint();
-    expect(useStreakByteStore.getState().xpSpent).toBe(25);
+    expect(useStreakByteStore.getState().xpSpent).toBe(300);
 
-    // Advancing to CPU cooler step unlocks next hint for 25 XP
+    // Advancing to CPU cooler step unlocks next hint for 300 XP
     installCpuInStore();
     useStreakByteStore.getState().triggerPcHint();
-    expect(useStreakByteStore.getState().xpSpent).toBe(50);
+    expect(useStreakByteStore.getState().xpSpent).toBe(600);
     expect(useStreakByteStore.getState().pc.message).toContain('Mount the CPU cooler');
 
-    // Network hint deducts 25 XP once per step, and stays locked until Router is placed
+    // Network hint deducts 300 XP once per step, and stays locked until Router is placed
     useStreakByteStore.getState().triggerNetworkHint();
-    expect(useStreakByteStore.getState().xpSpent).toBe(75);
+    expect(useStreakByteStore.getState().xpSpent).toBe(900);
     expect(useStreakByteStore.getState().net.message).toContain('Router slot');
 
     useStreakByteStore.getState().triggerNetworkHint();
-    expect(useStreakByteStore.getState().xpSpent).toBe(75);
+    expect(useStreakByteStore.getState().xpSpent).toBe(900);
 
     useStreakByteStore.getState().placeNetworkDevice('router', 'router');
     useStreakByteStore.getState().triggerNetworkHint();
-    expect(useStreakByteStore.getState().xpSpent).toBe(100);
+    expect(useStreakByteStore.getState().xpSpent).toBe(1200);
     expect(useStreakByteStore.getState().net.message).toContain('8-Port Switch');
 
     // All steps complete -> no XP charged
@@ -768,11 +768,11 @@ describe('quiz flow in the store', () => {
     }));
     useStreakByteStore.getState().triggerPcHint();
     useStreakByteStore.getState().triggerNetworkHint();
-    expect(useStreakByteStore.getState().xpSpent).toBe(100);
+    expect(useStreakByteStore.getState().xpSpent).toBe(1200);
 
     // Timed mode and timed-out states ignore hint purchases
     useStreakByteStore.getState().resetAll();
-    useStreakByteStore.setState({ labBonusXp: 100, labSessionMode: 'timed' });
+    useStreakByteStore.setState({ labBonusXp: 1200, labSessionMode: 'timed' });
     useStreakByteStore.getState().triggerPcHint();
     useStreakByteStore.getState().triggerNetworkHint();
     expect(useStreakByteStore.getState().xpSpent).toBe(0);

@@ -3,6 +3,7 @@ import {
   createInitialNetState,
   currentNetworkHintStep,
   deriveNetworkStepFlags,
+  getNetworkChecklistSubSteps,
   hasNextNetworkHint,
   isNetworkBuildComplete,
   isNetworkHintUsedForCurrentStep,
@@ -160,5 +161,27 @@ describe('network rules', () => {
 
   it('floors accuracy at 60', () => {
     expect(scoreNetworkBuild({ ...createInitialNetState(), bad: 9 }).accuracyPct).toBe(60);
+  });
+
+  it('keeps specific LAN sub-steps locked until unlocked with XP and updates sub-step progress live', () => {
+    let s = createInitialNetState();
+    let groups = getNetworkChecklistSubSteps(s);
+    expect(groups[0].unlocked).toBe(false);
+    expect(groups[1].unlocked).toBe(false);
+
+    // Purchasing a hint for place-router unlocks the Place 4 devices specific sub-steps
+    s = nextNetworkHint(s);
+    expect(s.unlockedHintSteps).toEqual(['place-router']);
+    groups = getNetworkChecklistSubSteps(s);
+    expect(groups[0].unlocked).toBe(true);
+    expect(groups[1].unlocked).toBe(false);
+
+    // Advancing stays unlocked for Place 4 devices while keeping Wire WAN & uplink locked
+    s = placeDevice(s, 'router', 'router').state;
+    groups = getNetworkChecklistSubSteps(s);
+    expect(groups[0].unlocked).toBe(true);
+    expect(groups[0].subSteps?.[0]).toMatchObject({ id: 'place-router', done: true });
+    expect(groups[0].subSteps?.[1]).toMatchObject({ id: 'place-switch', done: false });
+    expect(groups[1].unlocked).toBe(false);
   });
 });

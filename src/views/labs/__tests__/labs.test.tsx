@@ -115,17 +115,17 @@ describe('Interactive Labs (PcBuildLab & NetworkBuildLab)', () => {
     await user.click(screen.getByRole('button', { name: 'RAM slot A1' }));
     expect(screen.getByText(/Not there.*PCIe x16/i)).toBeInTheDocument();
 
-    // Hint button requires 25 XP, then highlights dual-channel A2/B2 and deducts 25 XP
-    const hintButton = screen.getByRole('button', { name: /Hint · 25 XP/i });
+    // Hint button requires 300 XP, then highlights dual-channel A2/B2 and deducts 300 XP
+    const hintButton = screen.getByRole('button', { name: /Hint · 300 XP/i });
     expect(hintButton).toBeDisabled();
 
     act(() => {
-      useStreakByteStore.setState({ labBonusXp: 100 });
+      useStreakByteStore.setState({ labBonusXp: 600 });
     });
     expect(hintButton).not.toBeDisabled();
     await user.click(hintButton);
     expect(screen.getByText(/Use A2 and B2 for dual-channel/i)).toBeInTheDocument();
-    expect(useStreakByteStore.getState().xpSpent).toBe(25);
+    expect(useStreakByteStore.getState().xpSpent).toBe(300);
     expect(screen.getByRole('button', { name: 'Hint used' })).toBeDisabled();
 
     // Closed clips reject RAM placement
@@ -158,7 +158,7 @@ describe('Interactive Labs (PcBuildLab & NetworkBuildLab)', () => {
     expect(within(tray).getByRole('button', { name: /DDR5 RAM installed/i })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'RAM slot B2' }));
     expect(screen.getByText('Step 4 of 12')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Hint · 25 XP/i })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: /Hint · 300 XP/i })).not.toBeDisabled();
 
     // Step 4: M.2 screw removal -> SATA decoy rejection -> NVMe angled -> flat warning -> screw place & fasten
     const looseScrewsTray = screen.getByLabelText('Loose screws');
@@ -316,17 +316,17 @@ describe('Interactive Labs (PcBuildLab & NetworkBuildLab)', () => {
     expect(screen.getByLabelText('Build a network')).toBeInTheDocument();
     expect(screen.getByText('Step 1 of 5')).toBeInTheDocument();
 
-    // Hint requires 25 XP, locks once bought on Router step, and unlocks after placing Router
-    const netHintButton = screen.getByRole('button', { name: /Hint · 25 XP/i });
+    // Hint requires 300 XP, locks once bought on Router step, and unlocks after placing Router
+    const netHintButton = screen.getByRole('button', { name: /Hint · 300 XP/i });
     expect(netHintButton).toBeDisabled();
 
     act(() => {
-      useStreakByteStore.setState({ labBonusXp: 100 });
+      useStreakByteStore.setState({ labBonusXp: 600 });
     });
     expect(netHintButton).not.toBeDisabled();
     await user.click(netHintButton);
     expect(screen.getByText(/Select Router in the tray/i)).toBeInTheDocument();
-    expect(useStreakByteStore.getState().xpSpent).toBe(25);
+    expect(useStreakByteStore.getState().xpSpent).toBe(300);
     expect(screen.getByRole('button', { name: 'Hint used' })).toBeDisabled();
 
     // Place Router, Switch, PC, and Laptop
@@ -336,7 +336,7 @@ describe('Interactive Labs (PcBuildLab & NetworkBuildLab)', () => {
     await user.click(routerBtn);
     await user.click(screen.getByRole('button', { name: 'Router slot' }));
     expect(routerBtn).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Hint · 25 XP/i })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: /Hint · 300 XP/i })).not.toBeDisabled();
 
     await user.click(within(devicesTray).getByRole('button', { name: '8-Port Switch' }));
     await user.click(screen.getByRole('button', { name: '8-Port Switch slot' }));

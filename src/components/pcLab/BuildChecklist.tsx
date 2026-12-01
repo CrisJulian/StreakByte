@@ -12,21 +12,53 @@ export interface ChecklistStepItem {
   done: boolean;
   warning?: boolean;
   subSteps?: ChecklistSubStep[] | null;
+  subStepsUnlocked?: boolean;
   note?: string | null;
 }
 
 interface BuildChecklistProps {
   steps: ChecklistStepItem[];
   firstUndoneIdx: number;
+  title?: string;
+  ariaLabel?: string;
+  availableXp?: number;
+  hintCostXp?: number;
+  canUnlockSubSteps?: boolean;
+  hintsDisabledByMode?: boolean;
+  unlockHintTitle?: string;
+  onUnlockSubSteps?: () => void;
 }
 
-export function BuildChecklist({ steps, firstUndoneIdx }: BuildChecklistProps) {
+export function BuildChecklist({
+  steps,
+  firstUndoneIdx,
+  title = 'Build checklist',
+  ariaLabel = 'Build checklist',
+  availableXp,
+  hintCostXp,
+  canUnlockSubSteps = false,
+  hintsDisabledByMode = false,
+  unlockHintTitle,
+  onUnlockSubSteps,
+}: BuildChecklistProps) {
   return (
-    <section aria-label="Build checklist" className="bg-panel border border-line p-3">
-      <h2 className="m-0 font-head text-[15px] font-bold">Build checklist</h2>
-      <ol className="grid grid-cols-2 max-[380px]:grid-cols-1 gap-x-2 gap-y-1 mt-2">
+    <section aria-label={ariaLabel} className="bg-panel border border-line p-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="m-0 font-head text-[15px] font-bold">{title}</h2>
+        {availableXp !== undefined && (
+          <span
+            aria-label={`Available XP: ${availableXp}`}
+            className="num px-2 py-0.5 border border-line bg-panel2 font-mono text-[10px] font-bold text-cyan"
+          >
+            {availableXp} XP
+          </span>
+        )}
+      </div>
+      <ol className="grid grid-cols-2 max-[380px]:grid-cols-1 gap-x-2 gap-y-1.5 mt-2">
         {steps.map((step, idx) => {
           const isCur = idx === firstUndoneIdx;
+          const hasSubSteps = Boolean(step.subSteps && step.subSteps.length > 0);
+          const subStepsUnlocked = step.subStepsUnlocked ?? !onUnlockSubSteps;
           return (
             <li
               key={step.id}
@@ -52,27 +84,49 @@ export function BuildChecklist({ steps, firstUndoneIdx }: BuildChecklistProps) {
                 </span>
                 <span className="truncate">{step.label}</span>
               </div>
-              {isCur && step.subSteps && (
-                <ul
-                  aria-label={`${step.label} sub-steps`}
-                  className="pl-7 grid gap-0.5 text-[10px] font-mono"
-                >
-                  {step.subSteps.map((sub) => (
-                    <li
-                      key={sub.id}
-                      className={`flex items-center gap-1.5 ${sub.done ? 'text-green' : 'text-muted'
-                        }`}
-                    >
-                      <span aria-hidden="true">{sub.done ? '✓' : '○'}</span>
-                      <span>{sub.label}</span>
-                    </li>
-                  ))}
-                  {step.note && (
-                    <li className="text-muted text-[9.5px]">
-                      {step.note}
-                    </li>
-                  )}
-                </ul>
+              {isCur && hasSubSteps && step.subSteps && (
+                subStepsUnlocked ? (
+                  <ul
+                    aria-label={`${step.label} sub-steps`}
+                    className="ml-2.5 pl-4 border-l-2 border-cyan/50 grid gap-0.5 text-[10px] font-mono"
+                  >
+                    {step.subSteps.map((sub) => (
+                      <li
+                        key={sub.id}
+                        className={`flex items-center gap-1.5 ${sub.done ? 'text-green' : 'text-muted'
+                          }`}
+                      >
+                        <span aria-hidden="true">{sub.done ? '✓' : '○'}</span>
+                        <span>{sub.label}</span>
+                      </li>
+                    ))}
+                    {step.note && (
+                      <li className="text-muted text-[9.5px]">
+                        {step.note}
+                      </li>
+                    )}
+                  </ul>
+                ) : hintsDisabledByMode ? (
+                  <p className="m-0 pl-7 flex items-center gap-1 text-[10px] font-mono text-muted">
+                    <Icon name="lock" className="w-3 h-3 flex-none" />
+                    <span>Specific steps locked in Timed mode</span>
+                  </p>
+                ) : onUnlockSubSteps && hintCostXp !== undefined ? (
+                  <button
+                    type="button"
+                    disabled={!canUnlockSubSteps}
+                    title={unlockHintTitle}
+                    aria-label={`Unlock ${step.subSteps.length} specific ${step.subSteps.length === 1 ? 'step' : 'steps'} for ${step.label} (${hintCostXp} XP)`}
+                    onClick={onUnlockSubSteps}
+                    className="ml-7 mt-0.5 self-start inline-flex items-center gap-1 min-h-7 px-2 py-1 border border-line bg-panel2 text-ink font-mono text-[10px] font-bold cursor-pointer transition-colors hover:border-cyan hover:text-cyan disabled:opacity-45 disabled:cursor-not-allowed"
+                  >
+                    <Icon name="lock" className="w-3 h-3 flex-none" />
+                    <span>
+                      Unlock {step.subSteps.length} {step.subSteps.length === 1 ? 'step' : 'steps'} ·{' '}
+                      {hintCostXp} XP
+                    </span>
+                  </button>
+                ) : null
               )}
               {!isCur && step.done && step.note && (
                 <p className="m-0 pl-7 text-muted text-[9.5px] font-mono">

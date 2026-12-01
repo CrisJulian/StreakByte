@@ -23,6 +23,7 @@ import {
   installedPcPartsCount,
   isPcBuildComplete,
   isPcHintUsedForCurrentStep,
+  isPcStepHintUnlocked,
   missingPcParts,
   nextHint,
   placeM2Screw,
@@ -421,5 +422,29 @@ describe('pcBuild rules', () => {
     const blocked = removeRamStick(inCase, 'A2');
     expect(blocked.placed).toBe(false);
     expect(blocked.state.message).toMatch(/inside the case/i);
+  });
+
+  it('tracks unlockedHintSteps per step across hints and part removals without spoiling future steps', () => {
+    let s = createInitialPcState({ initialCpuRotation: 90 });
+    expect(isPcStepHintUnlocked(s, 'cpu')).toBe(false);
+    expect(isPcStepHintUnlocked(s, 'cooler')).toBe(false);
+
+    s = nextHint(s);
+    expect(s.unlockedHintSteps).toEqual(['cpu']);
+    expect(isPcStepHintUnlocked(s, 'cpu')).toBe(true);
+    expect(isPcStepHintUnlocked(s, 'cooler')).toBe(false);
+
+    s = installAlignedCpu(s);
+    s = installPasteAndCooler(s);
+    s = nextHint(s);
+    expect(s.unlockedHintSteps).toEqual(['cpu', 'ram']);
+    expect(isPcStepHintUnlocked(s, 'ram')).toBe(true);
+
+    // Removing a RAM stick clears active highlight but keeps the 'ram' step unlocked
+    s = installRamStick(s, 'A1');
+    s = removeRamStick(s, 'A1').state;
+    expect(s.hintedStep).toBeNull();
+    expect(isPcStepHintUnlocked(s, 'ram')).toBe(true);
+    expect(hasNextPcHint(s)).toBe(false);
   });
 });

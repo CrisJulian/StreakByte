@@ -36,6 +36,7 @@ import {
   currentPcHintStep,
   hasNextPcHint,
   isPcHintUsedForCurrentStep,
+  isPcStepHintUnlocked,
   nextHint,
 } from './pcBuildHints';
 import {
@@ -77,6 +78,7 @@ export {
   scorePcBuild,
   currentPcHintStep,
   isPcHintUsedForCurrentStep,
+  isPcStepHintUnlocked,
   hasNextPcHint,
   nextHint,
 };
@@ -123,11 +125,12 @@ export function createInitialPcState(options?: InitialPcStateOptions): PcBuildSt
     psu: false,
     ok: 0,
     bad: 0,
-    message: 'Lift the CPU socket lever, align the AM5 CPU, and install it.',
+    message: 'Step 1: Install the CPU on the motherboard. Need specific steps? Unlock a hint with XP.',
     hintSlots: [],
     caseHintTargets: [],
     hintTick: 0,
     hintedStep: null,
+    unlockedHintSteps: [],
     lastPlacedSlot: null,
     lastPlacedTick: 0,
   };
