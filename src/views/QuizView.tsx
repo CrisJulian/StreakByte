@@ -1,9 +1,21 @@
+import { useEffect, useRef } from 'react';
 import { Icon } from '../components/Icon';
 import { LESSON_XP_BY_KEY, lessonLabel, TRACKS } from '../data/curriculum';
 import { comboTier, currentCombo, currentQuestion, parseLessonKey } from '../domain/rules/quiz';
 import { useStreakByteStore } from '../store/useStreakByteStore';
 
 const LETTERS = ['A', 'B', 'C', 'D'] as const;
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  return (
+    el.tagName === 'INPUT' ||
+    el.tagName === 'TEXTAREA' ||
+    el.tagName === 'SELECT' ||
+    el.isContentEditable
+  );
+}
 
 export function QuizView() {
   const quiz = useStreakByteStore((s) => s.quiz);
@@ -12,7 +24,68 @@ export function QuizView() {
   const nextQuizQuestion = useStreakByteStore((s) => s.nextQuizQuestion);
   const navigate = useStreakByteStore((s) => s.navigate);
 
+  const questionCardRef = useRef<HTMLElement | null>(null);
+  const choiceRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const nextBtnRef = useRef<HTMLButtonElement | null>(null);
+
   const question = quiz ? currentQuestion(quiz) : null;
+  const questionId = question?.id;
+  const choicesLength = question?.choices.length ?? 0;
+  const submitted = quiz?.submitted ?? false;
+  const selected = quiz?.selected ?? null;
+
+  useEffect(() => {
+    if (!questionId) return;
+    questionCardRef.current?.focus({ preventScroll: true });
+  }, [questionId]);
+
+  useEffect(() => {
+    if (!submitted) return;
+    nextBtnRef.current?.focus({ preventScroll: true });
+  }, [submitted]);
+
+  useEffect(() => {
+    if (!questionId) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || isEditableTarget(e.target)) return;
+
+      if (!submitted && (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4')) {
+        const idx = Number(e.key) - 1;
+        if (idx < choicesLength) {
+          e.preventDefault();
+          selectQuizChoice(idx);
+          choiceRefs.current[idx]?.focus();
+        }
+        return;
+      }
+
+      if (e.key === 'Enter') {
+        const el = e.target as HTMLElement | null;
+        const isEnabledButton = el?.tagName === 'BUTTON' && !(el as HTMLButtonElement).disabled;
+        if (!submitted && selected !== null) {
+          const selectedBtn = choiceRefs.current[selected];
+          if (el?.tagName === 'A' || (isEnabledButton && el !== selectedBtn)) return;
+          e.preventDefault();
+          submitQuizAnswer();
+        } else if (submitted) {
+          if (el?.tagName === 'A' || isEnabledButton) return;
+          e.preventDefault();
+          nextQuizQuestion();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    questionId,
+    choicesLength,
+    submitted,
+    selected,
+    selectQuizChoice,
+    submitQuizAnswer,
+    nextQuizQuestion,
+  ]);
+
   if (!quiz || !question) return null;
 
   const parsed = parseLessonKey(quiz.lessonKey);
@@ -85,8 +158,10 @@ export function QuizView() {
         </div>
 
         <section
+          ref={questionCardRef}
+          tabIndex={-1}
           key={question.id}
-          className={`bg-panel border border-line p-6 max-[760px]:p-4 ${quiz.submitted && !wasCorrect ? 'sb-shake' : ''
+          className={`bg-panel border border-line p-6 max-[760px]:p-4 focus:outline-none ${quiz.submitted && !wasCorrect ? 'sb-shake' : ''
             }`}
         >
           <p className="m-0 mb-1.5 flex items-center gap-2 text-muted text-[10px] font-bold uppercase tracking-[0.09em]">
@@ -114,19 +189,31 @@ export function QuizView() {
               }
 
               return (
-                <label
+                <button
                   key={choice}
-                  className={`grid grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-3 px-3.5 py-3 border transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-cyan ${rowClasses} ${quiz.submitted ? 'cursor-default' : 'cursor-pointer hover:border-ink hover:bg-panel2'
+                  ref={(el) => {
+                    choiceRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  disabled={quiz.submitted}
+                  onClick={() => selectQuizChoice(idx)}
+                  onKeyDown={(e) => {
+                    if (quiz.submitted) return;
+                    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+                      e.preventDefault();
+                      choiceRefs.current[(idx + 1) % question.choices.length]?.focus();
+                    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+                      e.preventDefault();
+                      choiceRefs.current[
+                        (idx - 1 + question.choices.length) % question.choices.length
+                      ]?.focus();
+                    }
+                  }}
+                  className={`w-full text-left grid grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-3 px-3.5 py-3 border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan ${rowClasses} ${quiz.submitted ? 'cursor-default' : 'cursor-pointer hover:border-ink hover:bg-panel2'
                     }`}
                 >
-                  <input
-                    type="radio"
-                    name="quiz-choice"
-                    className="sr-only"
-                    checked={isSelected}
-                    disabled={quiz.submitted}
-                    onChange={() => selectQuizChoice(idx)}
-                  />
                   <span
                     aria-hidden="true"
                     className={`grid place-items-center w-8 h-8 border font-bold text-xs font-mono ${showCorrect
@@ -152,7 +239,7 @@ export function QuizView() {
                       Your answer
                     </span>
                   )}
-                </label>
+                </button>
               );
             })}
           </div>
@@ -176,22 +263,28 @@ export function QuizView() {
             </div>
           )}
 
-          <div className="mt-5 flex justify-end">
+          <div className="mt-5 flex items-center justify-between gap-3 flex-wrap">
+            <span className="max-[760px]:hidden text-[11px] text-muted">
+              Keys 1–4 to pick · Tab to switch · Enter to continue
+            </span>
             {!quiz.submitted ? (
               <button
+                key="check"
                 type="button"
                 disabled={quiz.selected === null}
                 onClick={submitQuizAnswer}
-                className="sb-cut inline-flex items-center justify-center gap-2 min-h-11 px-5 border border-cyan bg-cyan text-cyan-ink font-bold text-[11px] uppercase tracking-[0.06em] cursor-pointer transition-colors hover:brightness-110 disabled:opacity-45 disabled:cursor-not-allowed"
+                className="sb-cut ml-auto inline-flex items-center justify-center gap-2 min-h-11 px-5 border border-cyan bg-cyan text-cyan-ink font-bold text-[11px] uppercase tracking-[0.06em] cursor-pointer transition-colors hover:brightness-110 disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 Check answer
               </button>
             ) : (
               <button
+                key="next"
+                ref={nextBtnRef}
                 type="button"
                 autoFocus
                 onClick={nextQuizQuestion}
-                className="sb-cut inline-flex items-center justify-center gap-2 min-h-11 px-5 border border-[var(--dark-card)] bg-[var(--dark-card)] text-white font-bold text-[11px] uppercase tracking-[0.06em] cursor-pointer hover:opacity-90"
+                className="sb-cut ml-auto inline-flex items-center justify-center gap-2 min-h-11 px-5 border border-[var(--dark-card)] bg-[var(--dark-card)] text-white font-bold text-[11px] uppercase tracking-[0.06em] cursor-pointer hover:opacity-90"
               >
                 {isLast ? 'See results' : 'Next question'}
               </button>

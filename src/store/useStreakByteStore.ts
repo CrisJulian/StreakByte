@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { playSfx } from '../audio/soundEffects';
-import { ALL_QUIZ_QUESTIONS, QUIZ_BANK } from '../data/quizBank';
-import { ARENA_SCENARIOS } from '../data/arenaScenarios';
+import { ALL_QUIZ_QUESTIONS, getQuizQuestionById, QUIZ_BANK } from '../data/quizBank';
+import { ARENA_SCENARIO_BY_ID, ARENA_SCENARIOS } from '../data/arenaScenarios';
 import { getTrackProgress, isLessonKeyLocked, LESSON_XP_BY_KEY, lessonLabel, TRACKS } from '../data/curriculum';
 import { LESSON_CONTENT } from '../data/lessons';
 import type { LessonCompletion } from '../domain/entities/progress';
@@ -28,11 +28,13 @@ import {
 } from '../domain/rules/quiz';
 import { services } from '../composition';
 import type { AuthUser, ClassroomSummary, LeaderboardEntry, SyncOperation } from '../application/ports';
-import { generateArenaDuelTokens } from '../domain/rules/arenaQuestions';
+import { generateArenaDuelTokens, resolveArenaQuestion } from '../domain/rules/arenaQuestions';
 import {
+  buildBotDuelAnswers,
   createInitialArenaStats,
   determineDuelWinner,
   DUEL_QUESTION_COUNT,
+  sanitizeDuelAnswers,
   type ArenaStats,
   type DuelProgressEvent,
   type DuelRoom,
@@ -454,7 +456,7 @@ export interface StreakByteStore {
 
   // Arena & Live 1v1 Duels
   setArenaTab: (tab: 'duel' | 'practice') => void;
-  refreshClassroomDuels: () => Promise<void>;
+  refreshClassroomDuels: (opts?: { syncClassrooms?: boolean; notify?: boolean }) => Promise<void>;
   createDuelRoom: (opts: {
     track: DuelTrack;
     wagerXp: number;
@@ -464,7 +466,7 @@ export interface StreakByteStore {
   startBotTestDuel: (track: DuelTrack) => void;
   joinDuelRoom: (code: string) => Promise<boolean>;
   setDuelReady: (ready: boolean) => Promise<void>;
-  submitDuelResult: (score: number, timeMs: number) => Promise<void>;
+  submitDuelResult: (score: number, timeMs: number, answers?: Array<number | null>) => Promise<void>;
   cancelOrForfeitDuel: () => Promise<void>;
   setActiveDuel: (room: DuelRoom | null) => void;
   setOpponentProgress: (progress: DuelProgressEvent | null) => void;
@@ -1087,6 +1089,7 @@ export const useStreakByteStore = create<StreakByteStore>()(
             selectedClassroomId: room.id,
           }));
           await get().refreshLeaderboard();
+          void get().refreshClassroomDuels();
           get().showToast(`Classroom created (${room.joinCode}).`);
           return { ok: true };
         } catch (err) {
@@ -1109,6 +1112,7 @@ export const useStreakByteStore = create<StreakByteStore>()(
             };
           });
           await get().refreshLeaderboard();
+          void get().refreshClassroomDuels();
           get().showToast(`Joined ${room.name}!`);
           return { ok: true };
         } catch (err) {
@@ -1218,11 +1222,13 @@ export const useStreakByteStore = create<StreakByteStore>()(
             hostReady: true,
             hostScore: null,
             hostTimeMs: null,
+            hostAnswers: [],
             guestId: 'byte-bot',
             guestName: 'BYTE Bot (Test)',
             guestReady: true,
             guestScore: null,
             guestTimeMs: null,
+            guestAnswers: [],
             startedAt: new Date(Date.now() + 2000).toISOString(),
             winnerId: null,
             settled: true,
@@ -1234,17 +1240,46 @@ export const useStreakByteStore = create<StreakByteStore>()(
         }));
       },
 
-      refreshClassroomDuels: async () => {
-        const ids = get().classrooms.map((c) => c.id);
-        if (ids.length === 0 || get().isGuest || !get().authUser) {
+      refreshClassroomDuels: async (opts) => {
+        if (get().isGuest || !get().authUser) {
           set({ openClassroomDuels: [] });
           return;
         }
         try {
+          if (opts?.syncClassrooms) {
+            const myClassrooms = await services.progress.loadMyClassrooms();
+            set((state) => ({
+              classrooms: myClassrooms,
+              selectedClassroomId: myClassrooms.some((c) => c.id === state.selectedClassroomId)
+                ? state.selectedClassroomId
+                : (myClassrooms[0]?.id ?? null),
+            }));
+          }
+
+          const ids = get().classrooms.map((c) => c.id);
+          if (ids.length === 0) {
+            set({ openClassroomDuels: [] });
+            if (opts?.notify) {
+              get().showToast('Join or create a classroom in Leaderboard first.');
+            }
+            return;
+          }
+
           const list = await services.duel.listOpenClassroomDuels(ids);
           set({ openClassroomDuels: list });
-        } catch {
-          // ignore network hiccup
+          if (opts?.notify) {
+            get().showToast(
+              list.length === 0
+                ? 'No open classroom challenges right now.'
+                : `Found ${list.length} open classroom ${list.length === 1 ? 'challenge' : 'challenges'}.`,
+            );
+          }
+        } catch (err) {
+          if (opts?.notify) {
+            get().showToast(
+              err instanceof Error ? err.message : 'Could not refresh classroom challenges.',
+            );
+          }
         }
       },
 
@@ -1303,16 +1338,22 @@ export const useStreakByteStore = create<StreakByteStore>()(
         }
       },
 
-      submitDuelResult: async (score, timeMs) => {
+      submitDuelResult: async (score, timeMs, answers = []) => {
         const active = get().activeDuel;
         if (!active) return;
         if (active.id === LOCAL_TEST_DUEL_ID) {
           const opp = get().opponentProgress;
-          const total = active.questionIds.length;
+          const duelQuestions = active.questionIds
+            .map((id) => resolveArenaQuestion(id, ARENA_SCENARIO_BY_ID, getQuizQuestionById))
+            .filter((item): item is NonNullable<typeof item> => Boolean(item));
+          const hostAnswers = sanitizeDuelAnswers(answers, duelQuestions.length);
+          const botAnswers = buildBotDuelAnswers(duelQuestions, opp?.choices);
           const botScore =
-            opp && opp.finished
-              ? opp.score
-              : Math.min(total, Math.max(4, total - 2));
+            duelQuestions.length > 0
+              ? duelQuestions.reduce((acc, q, idx) => acc + (botAnswers[idx] === q.correctIndex ? 1 : 0), 0)
+              : opp && opp.finished
+                ? opp.score
+                : Math.min(active.questionIds.length, Math.max(4, active.questionIds.length - 2));
           const botTimeMs = Math.max(8000, Math.round(timeMs * 1.15));
           const winnerId = determineDuelWinner(
             { id: active.hostId, score, timeMs },
@@ -1323,14 +1364,16 @@ export const useStreakByteStore = create<StreakByteStore>()(
             status: 'finished',
             hostScore: score,
             hostTimeMs: timeMs,
+            hostAnswers,
             guestScore: botScore,
             guestTimeMs: botTimeMs,
+            guestAnswers: botAnswers,
             winnerId,
           });
           return;
         }
         try {
-          const updated = await services.duel.submitResult(active.id, score, timeMs);
+          const updated = await services.duel.submitResult(active.id, score, timeMs, answers);
           get().setActiveDuel(updated);
         } catch (err) {
           get().showToast(err instanceof Error ? err.message : 'Could not submit duel score.');

@@ -8,6 +8,8 @@ import { ARENA_SCENARIO_BY_ID } from '../data/arenaScenarios';
 import { getQuizQuestionById } from '../data/quizBank';
 import { resolveArenaQuestion } from '../domain/rules/arenaQuestions';
 import {
+  buildBotDuelAnswers,
+  buildDuelReview,
   calculateStreakSpeedBonusMs,
   canAffordWager,
   canEnterStreakWager,
@@ -16,6 +18,7 @@ import {
   FULL_BYTE_BONUS_XP,
   MAX_STREAK_SHIELDS,
   STREAK_WAGER_REWARD_XP,
+  type DuelReviewStatus,
   type DuelTrack,
   type DuelWagerMode,
 } from '../domain/rules/duel';
@@ -23,13 +26,49 @@ import { calculateTotalXp, effectiveStreak, localDayString } from '../domain/rul
 import { LOCAL_TEST_DUEL_ID, useStreakByteStore } from '../store/useStreakByteStore';
 import { PracticeView } from './PracticeView';
 
+const LETTERS = ['A', 'B', 'C', 'D'] as const;
+
 const TRACK_LABELS: Record<DuelTrack, string> = {
   hw: 'Hardware',
   net: 'Networking',
   mixed: 'Mixed',
 };
 
-function BinaryByteBar({ total, bits }: { total: number; bits: readonly (0 | 1)[] }) {
+const REVIEW_STATUS_META: Record<DuelReviewStatus, { label: string; badgeClass: string }> = {
+  correct: {
+    label: 'Correct',
+    badgeClass: 'border-green bg-green/15 text-green',
+  },
+  wrong: {
+    label: 'Wrong',
+    badgeClass: 'border-red bg-red/15 text-red',
+  },
+  unanswered: {
+    label: 'Unanswered',
+    badgeClass: 'border-line bg-panel text-muted',
+  },
+};
+
+function formatReviewChoice(
+  choice: number | null,
+  choices: readonly string[],
+  status: DuelReviewStatus,
+): string {
+  if (choice !== null && choices[choice] !== undefined) {
+    return `${LETTERS[choice] ?? choice + 1} · ${choices[choice]}`;
+  }
+  if (status === 'correct') return 'Answered correctly';
+  if (status === 'wrong') return 'Answered incorrectly';
+  return 'No answer recorded';
+}
+
+function BinaryByteBar({
+  total,
+  bits,
+}: {
+  total: number;
+  bits: readonly (0 | 1 | undefined)[];
+}) {
   return (
     <div className="grid grid-cols-8 gap-1 mt-2" aria-hidden="true">
       {Array.from({ length: total }, (_, idx) => {
@@ -63,6 +102,7 @@ export function ArenaView() {
   const xpSpent = useStreakByteStore((s) => s.xpSpent);
   const soundEnabled = useStreakByteStore((s) => s.profileSettings.soundEffects);
   const classrooms = useStreakByteStore((s) => s.classrooms);
+  const storeSelectedClassroomId = useStreakByteStore((s) => s.selectedClassroomId);
   const arenaStats = useStreakByteStore((s) => s.arenaStats);
   const activeDuel = useStreakByteStore((s) => s.activeDuel);
   const openClassroomDuels = useStreakByteStore((s) => s.openClassroomDuels);
@@ -85,13 +125,22 @@ export function ArenaView() {
   const [track, setTrack] = useState<DuelTrack>('mixed');
   const [wagerMode, setWagerMode] = useState<DuelWagerMode>('xp');
   const [wagerXp, setWagerXp] = useState<number>(0);
-  const [selectedClassroomId, setSelectedClassroomId] = useState<string>('');
+  const [selectedClassroomId, setSelectedClassroomId] = useState<string>(() => {
+    if (storeSelectedClassroomId && classrooms.some((c) => c.id === storeSelectedClassroomId)) {
+      return storeSelectedClassroomId;
+    }
+    return classrooms[0]?.id ?? '';
+  });
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [refreshingChallenges, setRefreshingChallenges] = useState(false);
+  const hasCustomScopeRef = useRef(false);
 
   const [qIndex, setQIndex] = useState(0);
   const [score, setScore] = useState(0);
   const [bits, setBits] = useState<Array<0 | 1>>([]);
+  const [myAnswers, setMyAnswers] = useState<Array<number | null>>([]);
+  const [reviewFilter, setReviewFilter] = useState<'all' | 'missed' | 'correct'>('all');
   const [answerStreak, setAnswerStreak] = useState(0);
   const [maxAnswerStreak, setMaxAnswerStreak] = useState(0);
   const [pickedChoice, setPickedChoice] = useState<number | null>(null);
@@ -108,6 +157,8 @@ export function ArenaView() {
     setQIndex(0);
     setScore(0);
     setBits([]);
+    setMyAnswers([]);
+    setReviewFilter('all');
     setAnswerStreak(0);
     setMaxAnswerStreak(0);
     setPickedChoice(null);
@@ -127,10 +178,52 @@ export function ArenaView() {
   }, [availableXp, wagerXp, wagerMode, canStreakWager]);
 
   useEffect(() => {
-    if (arenaTab === 'duel' && !isGuest && authUser && !activeDuel && classrooms.length > 0) {
-      void refreshClassroomDuels();
+    const validIds = new Set(classrooms.map((c) => c.id));
+    if (selectedClassroomId && !validIds.has(selectedClassroomId)) {
+      setSelectedClassroomId(
+        storeSelectedClassroomId && validIds.has(storeSelectedClassroomId)
+          ? storeSelectedClassroomId
+          : (classrooms[0]?.id ?? ''),
+      );
+      return;
     }
-  }, [arenaTab, isGuest, authUser, activeDuel, classrooms.length, refreshClassroomDuels]);
+    if (!hasCustomScopeRef.current && selectedClassroomId === '' && classrooms.length > 0) {
+      setSelectedClassroomId(
+        storeSelectedClassroomId && validIds.has(storeSelectedClassroomId)
+          ? storeSelectedClassroomId
+          : classrooms[0].id,
+      );
+    }
+  }, [classrooms, storeSelectedClassroomId, selectedClassroomId]);
+
+  const classroomIdsKey = useMemo(
+    () =>
+      classrooms
+        .map((c) => c.id)
+        .sort()
+        .join(','),
+    [classrooms],
+  );
+
+  useEffect(() => {
+    if (arenaTab !== 'duel' || isGuest || !authUser || activeDuel || !classroomIdsKey) {
+      return undefined;
+    }
+
+    const ids = classroomIdsKey.split(',');
+    void refreshClassroomDuels();
+    const unsubscribe = services.duel.subscribeClassroomDuels(ids, () => {
+      void refreshClassroomDuels();
+    });
+    const timer = setInterval(() => {
+      void refreshClassroomDuels();
+    }, 5000);
+
+    return () => {
+      unsubscribe();
+      clearInterval(timer);
+    };
+  }, [arenaTab, isGuest, authUser, activeDuel, classroomIdsKey, refreshClassroomDuels]);
 
   const playerId = authUser?.id || 'local-guest';
   const isHost = Boolean(activeDuel && activeDuel.hostId === playerId);
@@ -139,22 +232,42 @@ export function ArenaView() {
   const effectivelyDone = localDone || myServerScore !== null;
   const isMatchActive = activeDuel?.status === 'active';
 
+  const duelQuestions = useMemo(
+    () =>
+      (activeDuel?.questionIds ?? [])
+        .map((id) => resolveArenaQuestion(id, ARENA_SCENARIO_BY_ID, getQuizQuestionById))
+        .filter((item): item is NonNullable<typeof item> => Boolean(item)),
+    [activeDuel?.questionIds],
+  );
+
   useEffect(() => {
     if (!activeDuel || activeDuel.id !== LOCAL_TEST_DUEL_ID || activeDuel.status !== 'active') {
       return undefined;
     }
 
     let step = 0;
-    const total = activeDuel.questionIds.length;
+    const total = duelQuestions.length;
+    const plannedBotAnswers = buildBotDuelAnswers(duelQuestions);
     const botBits: Array<0 | 1> = [];
+    const botChoices: Array<number | null> = [];
     let botScore = 0;
     let botStreak = 0;
 
     const timer = setInterval(() => {
       if (step >= total) return;
+      const question = duelQuestions[step];
+      const botChoice = plannedBotAnswers[step] ?? null;
+      const bit: 0 | 1 =
+        question && botChoice !== null
+          ? botChoice === question.correctIndex
+            ? 1
+            : 0
+          : (step + 1) % 4 === 0
+            ? 0
+            : 1;
       step += 1;
-      const bit: 0 | 1 = step % 4 === 0 ? 0 : 1;
       botBits.push(bit);
+      botChoices.push(botChoice);
       if (bit === 1) {
         botScore += 1;
         botStreak += 1;
@@ -167,13 +280,14 @@ export function ArenaView() {
         total,
         score: botScore,
         bits: [...botBits],
+        choices: [...botChoices],
         answerStreak: botStreak,
         finished: step >= total,
       });
     }, 2400);
 
     return () => clearInterval(timer);
-  }, [activeDuel?.id, activeDuel?.status, activeDuel?.questionIds.length, setOpponentProgress]);
+  }, [activeDuel?.id, activeDuel?.status, duelQuestions, setOpponentProgress]);
 
   useEffect(() => {
     if (!activeDuel || activeDuel.id === LOCAL_TEST_DUEL_ID || isGuest || !authUser) {
@@ -238,14 +352,6 @@ export function ArenaView() {
     return () => clearInterval(id);
   }, [activeDuel?.status, activeDuel?.startedAt, effectivelyDone]);
 
-  const duelQuestions = useMemo(
-    () =>
-      (activeDuel?.questionIds ?? [])
-        .map((id) => resolveArenaQuestion(id, ARENA_SCENARIO_BY_ID, getQuizQuestionById))
-        .filter((item): item is NonNullable<typeof item> => Boolean(item)),
-    [activeDuel?.questionIds],
-  );
-
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
@@ -287,6 +393,16 @@ export function ArenaView() {
     showToast(`Copied room code ${code}`);
   };
 
+  const handleRefreshClassroomDuels = async () => {
+    if (refreshingChallenges) return;
+    setRefreshingChallenges(true);
+    try {
+      await refreshClassroomDuels({ syncClassrooms: true, notify: true });
+    } finally {
+      setRefreshingChallenges(false);
+    }
+  };
+
   const handlePickAnswer = (choiceIdx: number) => {
     if (!activeDuel || pickedChoice !== null || localDone) return;
     const q = duelQuestions[qIndex];
@@ -296,6 +412,7 @@ export function ArenaView() {
     const correct = choiceIdx === q.correctIndex;
     const nextScore = score + (correct ? 1 : 0);
     const nextBits: Array<0 | 1> = [...bits, correct ? 1 : 0];
+    const nextAnswers: Array<number | null> = [...myAnswers, choiceIdx];
     const nextAnswerStreak = correct ? answerStreak + 1 : 0;
     const nextMaxAnswerStreak = Math.max(maxAnswerStreak, nextAnswerStreak);
     const nextAnswered = qIndex + 1;
@@ -304,6 +421,7 @@ export function ArenaView() {
     setPickedChoice(choiceIdx);
     setScore(nextScore);
     setBits(nextBits);
+    setMyAnswers(nextAnswers);
     setAnswerStreak(nextAnswerStreak);
     setMaxAnswerStreak(nextMaxAnswerStreak);
 
@@ -321,6 +439,7 @@ export function ArenaView() {
       total: duelQuestions.length,
       score: nextScore,
       bits: nextBits,
+      choices: nextAnswers,
       answerStreak: nextAnswerStreak,
       finished: isLast,
     });
@@ -335,7 +454,7 @@ export function ArenaView() {
         setLocalDone(true);
         setLocalElapsedMs(effectiveElapsedMs);
         setLocalBonusMs(bonusMs);
-        void submitDuelResult(nextScore, effectiveElapsedMs).then(() => {
+        void submitDuelResult(nextScore, effectiveElapsedMs, nextAnswers).then(() => {
           subRef.current?.notifySync();
         });
       } else {
@@ -362,6 +481,46 @@ export function ArenaView() {
   const sprintElapsedMs = Math.max(0, nowMs - startMs);
   const frozenElapsedMs = localElapsedMs ?? myServerTimeMs;
   const liveBonusMs = calculateStreakSpeedBonusMs(maxAnswerStreak);
+
+  const currentDuelQuestion = duelQuestions[qIndex];
+  const canAnswerDuel = Boolean(
+    isMatchActive && countdownSec === 0 && !effectivelyDone && currentDuelQuestion,
+  );
+  const questionCardRef = useRef<HTMLDivElement | null>(null);
+  const pickAnswerRef = useRef<(idx: number) => void>(() => {});
+  pickAnswerRef.current = handlePickAnswer;
+
+  useEffect(() => {
+    if (!canAnswerDuel) return;
+    questionCardRef.current?.focus({ preventScroll: true });
+  }, [canAnswerDuel, qIndex, activeDuel?.id]);
+
+  useEffect(() => {
+    if (!canAnswerDuel || pickedChoice !== null) return undefined;
+    const choiceCount = currentDuelQuestion?.choices.length ?? 0;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (
+        el &&
+        (el.tagName === 'INPUT' ||
+          el.tagName === 'TEXTAREA' ||
+          el.tagName === 'SELECT' ||
+          el.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') {
+        const idx = Number(e.key) - 1;
+        if (idx < choiceCount) {
+          e.preventDefault();
+          pickAnswerRef.current(idx);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [canAnswerDuel, pickedChoice, currentDuelQuestion]);
 
   return (
     <div className="w-full bg-panel">
@@ -579,7 +738,10 @@ export function ArenaView() {
               <select
                 id="duel-scope"
                 value={selectedClassroomId}
-                onChange={(e) => setSelectedClassroomId(e.target.value)}
+                onChange={(e) => {
+                  hasCustomScopeRef.current = true;
+                  setSelectedClassroomId(e.target.value);
+                }}
                 className="w-full min-h-10 px-3 border border-line bg-bg text-ink text-xs focus-visible:outline-none focus-visible:border-ink"
               >
                 <option value="">Private room code only</option>
@@ -641,15 +803,14 @@ export function ArenaView() {
             <section className="bg-panel border border-line p-5 grid gap-3">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="m-0 font-head text-lg font-bold">Classroom Challenges</h2>
-                {classrooms.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => void refreshClassroomDuels()}
-                    className="min-h-8 px-2.5 border border-line bg-panel2 text-[10px] font-bold uppercase tracking-[0.06em] text-muted hover:text-ink cursor-pointer"
-                  >
-                    Refresh
-                  </button>
-                )}
+                <button
+                  type="button"
+                  disabled={refreshingChallenges}
+                  onClick={() => void handleRefreshClassroomDuels()}
+                  className="min-h-8 px-2.5 border border-line bg-panel2 text-[10px] font-bold uppercase tracking-[0.06em] text-muted hover:text-ink cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {refreshingChallenges ? 'Refreshing…' : 'Refresh'}
+                </button>
               </div>
 
               {classrooms.length === 0 ? (
@@ -663,6 +824,7 @@ export function ArenaView() {
               ) : (
                 <ul className="grid gap-2 m-0 p-0 list-none">
                   {openClassroomDuels.map((room) => {
+                    const isOwnRoom = room.hostId === playerId;
                     const joinable =
                       room.wagerMode === 'streak'
                         ? canStreakWager
@@ -676,6 +838,12 @@ export function ArenaView() {
                         : room.wagerXp === 0
                           ? 'Friendly'
                           : `${room.wagerXp} XP wager`;
+                    const blockedReason =
+                      !isOwnRoom && !joinable
+                        ? room.wagerMode === 'streak'
+                          ? 'Finish 1 lesson today to unlock Streak Breaker'
+                          : `Need ${room.wagerXp} XP to accept`
+                        : undefined;
                     return (
                       <li
                         key={room.id}
@@ -683,7 +851,8 @@ export function ArenaView() {
                       >
                         <div className="min-w-0">
                           <b className="block font-head text-sm truncate">
-                            {room.hostName} · {TRACK_LABELS[room.track]}
+                            {room.hostName}
+                            {isOwnRoom ? ' (you)' : ''} · {TRACK_LABELS[room.track]}
                           </b>
                           <small className="block text-[11px] text-muted">
                             {roomLabel ? `${roomLabel} · ` : ''}
@@ -692,11 +861,12 @@ export function ArenaView() {
                         </div>
                         <button
                           type="button"
-                          disabled={busy || !joinable}
+                          disabled={busy || (!isOwnRoom && !joinable)}
+                          title={blockedReason}
                           onClick={() => void handleJoin(room.code)}
                           className="sb-cut-sm min-h-8 px-3 border border-cyan bg-cyan text-cyan-ink text-[10px] font-bold uppercase tracking-[0.06em] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                         >
-                          Accept
+                          {isOwnRoom ? 'Rejoin' : 'Accept'}
                         </button>
                       </li>
                     );
@@ -722,6 +892,11 @@ export function ArenaView() {
                 <h2 className="m-0 mt-1 font-disp text-2xl tracking-wider">
                   Room {activeDuel.code}
                 </h2>
+                <span className="mt-1 inline-block text-[11px] text-muted">
+                  {activeDuel.classroomId
+                    ? `Shared with classroom: ${classroomNameById.get(activeDuel.classroomId) ?? 'Classroom'}`
+                    : 'Private room code only · Share code above with your opponent'}
+                </span>
               </div>
               <button
                 type="button"
@@ -862,7 +1037,7 @@ export function ArenaView() {
               </div>
             ) : (
               duelQuestions[qIndex] && (
-                <div className="grid gap-3">
+                <div ref={questionCardRef} tabIndex={-1} className="grid gap-3 focus:outline-none">
                   <div className="flex items-center justify-between gap-2 text-[10.5px] text-muted font-bold uppercase tracking-[0.06em] flex-wrap">
                     <span>
                       Bit {qIndex + 1} of {duelQuestions.length} · {duelQuestions[qIndex].topic}
@@ -899,9 +1074,15 @@ export function ArenaView() {
                           type="button"
                           disabled={pickedChoice !== null}
                           onClick={() => handlePickAnswer(idx)}
-                          className={`w-full text-left px-4 py-3 border text-xs font-bold cursor-pointer transition-colors ${cls}`}
+                          className={`w-full text-left px-3.5 py-3 border text-xs font-bold cursor-pointer transition-colors grid grid-cols-[32px_minmax(0,1fr)] items-center gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan ${cls}`}
                         >
-                          {choice}
+                          <span
+                            aria-hidden="true"
+                            className="grid place-items-center w-7 h-7 border border-line bg-panel2 text-muted font-mono text-[11px] font-bold"
+                          >
+                            {LETTERS[idx]}
+                          </span>
+                          <span>{choice}</span>
                         </button>
                       );
                     })}
@@ -910,11 +1091,14 @@ export function ArenaView() {
               )
             )}
 
-            <div className="pt-2 border-t border-line flex justify-end">
+            <div className="pt-2 border-t border-line flex items-center justify-between gap-3 flex-wrap">
+              <span className="max-[760px]:hidden text-[11px] text-muted">
+                Keys 1–4 for A–D · Tab + Enter to switch &amp; answer
+              </span>
               <button
                 type="button"
                 onClick={() => void cancelOrForfeitDuel()}
-                className="min-h-9 px-3 border border-line bg-transparent text-[10.5px] font-bold uppercase tracking-[0.06em] text-muted hover:text-ink cursor-pointer"
+                className="ml-auto min-h-9 px-3 border border-line bg-transparent text-[10.5px] font-bold uppercase tracking-[0.06em] text-muted hover:text-ink cursor-pointer"
               >
                 {isTestDuel ? 'Exit Test Duel' : 'Forfeit Match'}
               </button>
@@ -923,7 +1107,7 @@ export function ArenaView() {
         </div>
       ) : (
         <div className="p-6 max-[760px]:p-4">
-          <section className="bg-panel border border-line p-6 grid gap-5 max-w-[680px] mx-auto">
+          <section className="bg-panel border border-line p-6 grid gap-5 max-w-[760px] mx-auto">
             {(() => {
               const won = activeDuel.winnerId === playerId;
               const draw = activeDuel.winnerId === null;
@@ -946,6 +1130,64 @@ export function ArenaView() {
                       : won
                         ? `+${activeDuel.wagerXp} XP wager won!`
                         : `-${activeDuel.wagerXp} XP wagered`;
+
+              const serverMyAnswers = isHost ? activeDuel.hostAnswers : activeDuel.guestAnswers;
+              const serverOpponentAnswers = isHost ? activeDuel.guestAnswers : activeDuel.hostAnswers;
+              const effectiveMyAnswers = serverMyAnswers.length > 0 ? serverMyAnswers : myAnswers;
+              const effectiveOpponentAnswers =
+                serverOpponentAnswers.length > 0
+                  ? serverOpponentAnswers
+                  : (opponentProgress?.choices ?? []);
+              const review = buildDuelReview(
+                duelQuestions,
+                effectiveMyAnswers,
+                effectiveOpponentAnswers,
+                bits,
+                opponentProgress?.bits,
+              );
+
+              const participantCards = [
+                {
+                  key: 'host',
+                  id: activeDuel.hostId,
+                  name: activeDuel.hostName,
+                  isYou: activeDuel.hostId === playerId,
+                  score: activeDuel.hostScore ?? 0,
+                  timeMs: activeDuel.hostTimeMs,
+                  bits: isHost ? review.myBits : review.opponentBits,
+                  correct: isHost ? review.myCorrect : review.opponentCorrect,
+                  wrong: isHost ? review.myWrong : review.opponentWrong,
+                  unanswered: isHost ? review.myUnanswered : review.opponentUnanswered,
+                },
+                {
+                  key: 'guest',
+                  id: activeDuel.guestId ?? 'challenger',
+                  name: activeDuel.guestName || 'Challenger',
+                  isYou: activeDuel.guestId === playerId,
+                  score: activeDuel.guestScore ?? 0,
+                  timeMs: activeDuel.guestTimeMs,
+                  bits: isHost ? review.opponentBits : review.myBits,
+                  correct: isHost ? review.opponentCorrect : review.myCorrect,
+                  wrong: isHost ? review.opponentWrong : review.myWrong,
+                  unanswered: isHost ? review.opponentUnanswered : review.myUnanswered,
+                },
+              ];
+
+              const filteredReviewItems = review.items.filter((item) => {
+                if (reviewFilter === 'missed') return item.myStatus !== 'correct';
+                if (reviewFilter === 'correct') return item.myStatus === 'correct';
+                return true;
+              });
+
+              const filterOptions: Array<{
+                id: 'all' | 'missed' | 'correct';
+                label: string;
+                count: number;
+              }> = [
+                { id: 'all', label: 'All', count: review.items.length },
+                { id: 'missed', label: 'Missed', count: review.myWrong + review.myUnanswered },
+                { id: 'correct', label: 'Correct', count: review.myCorrect },
+              ];
 
               return (
                 <>
@@ -1005,31 +1247,174 @@ export function ArenaView() {
                   </div>
 
                   <div className="grid grid-cols-2 max-[600px]:grid-cols-1 gap-3">
-                    <div className="p-4 border border-line bg-panel2">
-                      <small className="block text-[10px] uppercase text-muted">
-                        {activeDuel.hostName} {activeDuel.hostId === playerId ? '(you)' : ''}
-                      </small>
-                      <b className="num font-disp block text-xl mt-1">
-                        {activeDuel.hostScore ?? 0} / {duelQuestions.length}
-                      </b>
-                      <span className="num text-[11px] text-muted">
-                        Time: {formatDuelTime(activeDuel.hostTimeMs)}
-                      </span>
-                    </div>
-
-                    <div className="p-4 border border-line bg-panel2">
-                      <small className="block text-[10px] uppercase text-muted">
-                        {activeDuel.guestName || 'Challenger'}{' '}
-                        {activeDuel.guestId === playerId ? '(you)' : ''}
-                      </small>
-                      <b className="num font-disp block text-xl mt-1">
-                        {activeDuel.guestScore ?? 0} / {duelQuestions.length}
-                      </b>
-                      <span className="num text-[11px] text-muted">
-                        Time: {formatDuelTime(activeDuel.guestTimeMs)}
-                      </span>
-                    </div>
+                    {participantCards.map((card) => {
+                      const isWinner = activeDuel.winnerId === card.id;
+                      return (
+                        <div
+                          key={card.key}
+                          className={`p-4 border bg-panel2 ${card.isYou ? 'border-cyan/60' : 'border-line'}`}
+                        >
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <small className="block text-[10px] uppercase text-muted font-bold">
+                              {card.name} {card.isYou ? '(you)' : ''}
+                            </small>
+                            {isWinner && (
+                              <span className="px-2 py-0.5 border border-green bg-green/15 text-green text-[9.5px] font-bold uppercase tracking-[0.06em]">
+                                Winner
+                              </span>
+                            )}
+                          </div>
+                          <b className="num font-disp block text-xl mt-1">
+                            {card.score} / {duelQuestions.length}
+                          </b>
+                          <div className="flex items-center justify-between gap-2 flex-wrap mt-0.5">
+                            <span className="num text-[11px] text-muted">
+                              Time: {formatDuelTime(card.timeMs)}
+                            </span>
+                            <span className="num text-[11px] text-muted">
+                              {card.correct} right · {card.wrong} wrong
+                              {card.unanswered > 0 ? ` · ${card.unanswered} unanswered` : ''}
+                            </span>
+                          </div>
+                          <BinaryByteBar total={duelQuestions.length} bits={card.bits} />
+                        </div>
+                      );
+                    })}
                   </div>
+
+                  {duelQuestions.length > 0 && (
+                    <div className="pt-4 border-t border-line grid gap-4">
+                      <div className="flex items-center justify-between gap-3 flex-wrap">
+                        <div>
+                          <h3 className="m-0 font-disp text-lg uppercase">Battle Review</h3>
+                          <p className="mt-0.5 mb-0 text-[11.5px] text-muted">
+                            You: {review.myCorrect}/{duelQuestions.length} right · {opponentName}:{' '}
+                            {review.opponentCorrect}/{duelQuestions.length} right
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Filter battle review questions">
+                          {filterOptions.map((opt) => {
+                            const active = reviewFilter === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => setReviewFilter(opt.id)}
+                                className={`min-h-8 px-3 border text-[10.5px] font-bold uppercase tracking-[0.06em] cursor-pointer transition-colors ${active
+                                    ? 'border-cyan bg-cyan text-cyan-ink'
+                                    : 'border-line bg-panel2 text-muted hover:text-ink'
+                                  }`}
+                              >
+                                {opt.label} ({opt.count})
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {filteredReviewItems.length === 0 ? (
+                        <div className="p-4 border border-line bg-panel2 text-xs text-muted">
+                          {reviewFilter === 'missed'
+                            ? 'Perfect run — you did not miss any questions in this duel.'
+                            : 'No correct answers recorded for this filter.'}
+                        </div>
+                      ) : (
+                        <ol className="m-0 p-0 list-none grid gap-3">
+                          {filteredReviewItems.map((item) => {
+                            const myMeta = REVIEW_STATUS_META[item.myStatus];
+                            const borderAccent =
+                              item.myStatus === 'correct'
+                                ? 'border-l-4 border-l-green'
+                                : item.myStatus === 'wrong'
+                                  ? 'border-l-4 border-l-red'
+                                  : 'border-l-4 border-l-line';
+
+                            const sideEntries = [
+                              {
+                                key: 'you',
+                                label: 'You',
+                                status: item.myStatus,
+                                choice: item.myChoice,
+                              },
+                              {
+                                key: 'opponent',
+                                label: opponentName,
+                                status: item.opponentStatus,
+                                choice: item.opponentChoice,
+                              },
+                            ];
+
+                            return (
+                              <li
+                                key={`${item.id}-${item.index}`}
+                                className={`p-4 border border-line bg-panel2 grid gap-3 ${borderAccent}`}
+                              >
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                  <span className="text-[10.5px] font-bold uppercase tracking-[0.06em] text-muted">
+                                    Bit {item.index + 1} · {item.topic}
+                                  </span>
+                                  <span
+                                    className={`px-2 py-0.5 border text-[10px] font-bold uppercase tracking-[0.06em] ${myMeta.badgeClass}`}
+                                  >
+                                    {myMeta.label}
+                                  </span>
+                                </div>
+
+                                <p className="m-0 font-head text-sm font-bold leading-snug text-ink">
+                                  {item.prompt}
+                                </p>
+
+                                <div className="grid grid-cols-2 max-[600px]:grid-cols-1 gap-2">
+                                  {sideEntries.map((entry) => {
+                                    const meta = REVIEW_STATUS_META[entry.status];
+                                    return (
+                                      <div
+                                        key={entry.key}
+                                        className="p-2.5 border border-line bg-panel grid gap-1"
+                                      >
+                                        <div className="flex items-center justify-between gap-2">
+                                          <small className="text-[10px] font-bold uppercase tracking-[0.05em] text-muted">
+                                            {entry.label}
+                                          </small>
+                                          <span
+                                            className={`px-1.5 py-0.5 border text-[9.5px] font-bold uppercase ${meta.badgeClass}`}
+                                          >
+                                            {meta.label}
+                                          </span>
+                                        </div>
+                                        <span className="text-xs font-bold text-ink">
+                                          {formatReviewChoice(entry.choice, item.choices, entry.status)}
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+
+                                <div className="p-2.5 border border-line bg-panel grid gap-1 text-xs">
+                                  <div>
+                                    <span className="font-bold text-green uppercase text-[10.5px] tracking-[0.05em]">
+                                      Correct answer:{' '}
+                                    </span>
+                                    <span className="font-bold text-ink">
+                                      {LETTERS[item.correctIndex] ?? item.correctIndex + 1} ·{' '}
+                                      {item.choices[item.correctIndex]}
+                                    </span>
+                                  </div>
+                                  {item.explanation && (
+                                    <p className="m-0 text-muted text-[11.5px] leading-relaxed">
+                                      {item.explanation}
+                                    </p>
+                                  )}
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      )}
+                    </div>
+                  )}
                 </>
               );
             })()}
