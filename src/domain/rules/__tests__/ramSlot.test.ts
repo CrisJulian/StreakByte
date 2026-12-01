@@ -75,4 +75,21 @@ describe('ramSlot state machine', () => {
     expect(checkDualChannelRam(rightSlots)).toEqual({ isDualChannel: true });
     expect(getRamSubSteps(rightSlots).every((s) => s.done)).toBe(true);
   });
+
+  it('removes placed_unseated and seated RAM sticks back to clips_open and rejects empty slots', () => {
+    expect(transitionRamSlot('clips_closed', { type: 'REMOVE_RAM' })).toEqual({
+      nextState: 'clips_closed',
+      error: 'No RAM stick is installed in that slot.',
+    });
+    expect(transitionRamSlot('clips_open', { type: 'REMOVE_RAM' })).toEqual({
+      nextState: 'clips_open',
+      error: 'No RAM stick is installed in that slot.',
+    });
+    expect(transitionRamSlot('placed_unseated', { type: 'REMOVE_RAM' })).toEqual({
+      nextState: 'clips_open',
+    });
+    expect(transitionRamSlot('seated', { type: 'REMOVE_RAM' })).toEqual({
+      nextState: 'clips_open',
+    });
+  });
 });

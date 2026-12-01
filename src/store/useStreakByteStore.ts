@@ -70,6 +70,7 @@ import {
   placePart,
   pressM2Flat,
   removeM2Screw,
+  removeRamStick,
   returnToBoardStage,
   rotateCpuPart,
   seatGpuCard,
@@ -528,6 +529,7 @@ export interface StreakByteStore {
   wipeThermalPaste: () => boolean;
   toggleRamClips: (slotId: RamSlotId) => boolean;
   seatRamStick: (slotId: RamSlotId) => boolean;
+  removeRamStick: (slotId: RamSlotId) => boolean;
   removeM2Screw: () => boolean;
   pressM2Flat: () => boolean;
   placeM2Screw: () => boolean;
@@ -1725,6 +1727,17 @@ export const useStreakByteStore = create<StreakByteStore>()(
       seatRamStick: (slotId) => {
         if (get().labTimedOut) return false;
         const { state, placed } = seatRamStick(get().pc, slotId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      removeRamStick: (slotId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = removeRamStick(get().pc, slotId);
         set({
           pc: state,
           lastMistake: placed ? null : buildLabMistake('pc', state.message),

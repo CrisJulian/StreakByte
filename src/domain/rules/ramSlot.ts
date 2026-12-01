@@ -11,7 +11,8 @@ export type RamSlotAction =
       totalCommittedSticks: number;
       maxSticks?: number;
     }
-  | { type: 'PRESS_TO_SEAT' };
+  | { type: 'PRESS_TO_SEAT' }
+  | { type: 'REMOVE_RAM' };
 
 export interface RamSlotTransitionResult {
   nextState: RamSlotState;
@@ -121,6 +122,13 @@ export function transitionRamSlot(
         return { nextState: state, error: 'RAM stick is already seated.' };
       }
       return { nextState: state, error: 'Place a DDR5 RAM stick in this slot first.' };
+    }
+
+    case 'REMOVE_RAM': {
+      if (state === 'placed_unseated' || state === 'seated') {
+        return { nextState: 'clips_open' };
+      }
+      return { nextState: state, error: 'No RAM stick is installed in that slot.' };
     }
   }
 }

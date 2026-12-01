@@ -23,6 +23,7 @@ interface RamSlotClipsSvgProps {
   slotState: RamSlotState;
   disabled?: boolean;
   onToggle: () => void;
+  onRemove?: () => void;
 }
 
 export function RamSlotClipsSvg({
@@ -33,28 +34,29 @@ export function RamSlotClipsSvg({
   slotState,
   disabled = false,
   onToggle,
+  onRemove,
 }: RamSlotClipsSvgProps) {
   const [imgFailed, setImgFailed] = useState(false);
 
   const isOpen = slotState === 'clips_open' || slotState === 'placed_unseated';
-  const isLockedByStick = slotState === 'placed_unseated' || slotState === 'seated';
+  const hasStick = slotState === 'placed_unseated' || slotState === 'seated';
   const topAngle = isOpen ? -38 : 0;
   const bottomAngle = isOpen ? 38 : 0;
-  const isDisabled = disabled || isLockedByStick;
+  const isDisabled = disabled || (hasStick && !onRemove);
 
   const topAriaLabel =
     slotState === 'clips_closed'
       ? `Open RAM slot ${slotId} clips`
       : slotState === 'clips_open'
         ? `Close RAM slot ${slotId} clips`
-        : `RAM slot ${slotId} clips locked`;
+        : `Remove RAM from slot ${slotId}`;
 
   const bottomAriaLabel =
     slotState === 'clips_closed'
       ? `Open RAM slot ${slotId} bottom clip`
       : slotState === 'clips_open'
         ? `Close RAM slot ${slotId} bottom clip`
-        : `RAM slot ${slotId} bottom clip locked`;
+        : `Remove RAM from slot ${slotId} bottom clip`;
 
   const fill =
     slotState === 'seated'
@@ -76,7 +78,8 @@ export function RamSlotClipsSvg({
   const handleToggleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!isDisabled) {
-      onToggle();
+      if (hasStick) onRemove?.();
+      else onToggle();
     }
   };
 
@@ -85,7 +88,8 @@ export function RamSlotClipsSvg({
       e.preventDefault();
       e.stopPropagation();
       if (!isDisabled) {
-        onToggle();
+        if (hasStick) onRemove?.();
+        else onToggle();
       }
     }
   };
