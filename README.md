@@ -24,22 +24,6 @@ src/
   views/, components/ React UI. Tailwind and dnd-kit live here only.
 ```
 
-## Environment setup (`.env.local`)
-
-Create `.env.local` in the project root (already gitignored via `*.local`):
-
-```dotenv
-# Supabase (Auth + Postgres progress/leaderboard)
-# If omitted, the app still runs in local Guest mode.
-VITE_SUPABASE_URL=https://your-project-ref.supabase.co
-VITE_SUPABASE_ANON_KEY=your-publishable-anon-key
-
-# Optional: Google Gemini API key for live Study Buddy responses
-# Leave blank to use the built-in offline curriculum responder.
-VITE_GEMINI_API_KEY=
-VITE_GEMINI_MODEL=gemini-3.5-flash-lite
-```
-
 ## Auth, onboarding, and live progress
 
 - **Sign-in options**: Google OAuth (PKCE flow so `?code=...` never collides with `#` hash routes), Email/Password, or **Continue as Guest (Dev Mode)**.
