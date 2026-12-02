@@ -3,7 +3,12 @@ import { Icon } from '../components/Icon';
 import { WelcomeMascot } from '../components/WelcomeMascot';
 import { getTrackProgress, LESSON_XP_BY_KEY, lessonLabel, TRACKS } from '../data/curriculum';
 import { formatXp } from '../data/leaderboard';
-import { deriveDailyQuests, ensureDailyActivity } from '../domain/rules/dailyQuests';
+import {
+  DAILY_QUEST_MAX_REROLLS,
+  deriveDailyQuests,
+  ensureDailyActivity,
+  type DailyQuestAction,
+} from '../domain/rules/dailyQuests';
 import { lessonKeyFor } from '../domain/rules/lessonProgress';
 import {
   calculateTotalXp,
@@ -114,6 +119,7 @@ export function DashboardView() {
   const setChatOpen = useStreakByteStore((s) => s.setChatOpen);
   const setArenaTab = useStreakByteStore((s) => s.setArenaTab);
   const claimDailyQuest = useStreakByteStore((s) => s.claimDailyQuest);
+  const rerollDailyQuests = useStreakByteStore((s) => s.rerollDailyQuests);
   const track = useStreakByteStore((s) => s.track);
   const completions = useStreakByteStore((s) => s.completions);
   const streak = useStreakByteStore((s) => s.streak);
@@ -163,15 +169,22 @@ export function DashboardView() {
     'w',
   );
   const me = ranked.find((r) => r.isYou) ?? ranked[0];
-  const dailyQuests = deriveDailyQuests(ensureDailyActivity(dailyActivity, today));
+  const normalizedDaily = ensureDailyActivity(dailyActivity, today);
+  const dailyQuests = deriveDailyQuests(normalizedDaily);
   const completedQuestsCount = dailyQuests.filter((q) => q.completed).length;
+  const rerollsLeft = Math.max(0, DAILY_QUEST_MAX_REROLLS - normalizedDaily.rerollsUsed);
+  const hasRerollableQuests = dailyQuests.some((q) => !q.completed && !q.claimed);
 
-  const triggerQuestAction = (id: (typeof dailyQuests)[number]['id']) => {
-    if (id === 'daily-quiz') {
+  const triggerQuestAction = (action: DailyQuestAction) => {
+    if (action === 'curriculum') {
       navigate('curriculum');
-    } else if (id === 'daily-lab') {
+    } else if (action === 'lab-pc') {
+      openSetup('pc', nextLessonTitle);
+    } else if (action === 'lab-net') {
+      openSetup('network', nextLessonTitle);
+    } else if (action === 'lab-any') {
       openSetup(activeTrack.defaultTarget, nextLessonTitle);
-    } else if (id === 'daily-arena') {
+    } else if (action === 'arena') {
       setArenaTab('duel');
       navigate('arena');
     } else {
@@ -256,9 +269,8 @@ export function DashboardView() {
                   {Array.from({ length: 10 }, (_, idx) => (
                     <i
                       key={idx}
-                      className={`block h-2 ${
-                        idx < Math.round((trackPct / 100) * 10) ? 'bg-cyan' : 'bg-panel3'
-                      }`}
+                      className={`block h-2 ${idx < Math.round((trackPct / 100) * 10) ? 'bg-cyan' : 'bg-panel3'
+                        }`}
                     />
                   ))}
                 </div>
@@ -333,9 +345,8 @@ export function DashboardView() {
                   return (
                     <h3
                       key={id}
-                      className={`m-0 text-[13px] font-semibold inline-flex items-center gap-1.5 ${
-                        isActive ? 'text-ink' : 'text-muted'
-                      }`}
+                      className={`m-0 text-[13px] font-semibold inline-flex items-center gap-1.5 ${isActive ? 'text-ink' : 'text-muted'
+                        }`}
                     >
                       <span
                         className={`w-1.5 h-1.5 inline-block ${isActive ? 'bg-cyan' : 'bg-muted'}`}
@@ -358,9 +369,8 @@ export function DashboardView() {
                       type="button"
                       aria-pressed={isActive}
                       onClick={() => setTrack(id)}
-                      className={`px-3.5 py-2 text-[13px] font-semibold border-0 cursor-pointer transition-colors ${
-                        idx > 0 ? 'border-l border-line' : ''
-                      } ${isActive ? 'bg-cyan text-cyan-ink' : 'bg-panel text-ink hover:bg-panel2'}`}
+                      className={`px-3.5 py-2 text-[13px] font-semibold border-0 cursor-pointer transition-colors ${idx > 0 ? 'border-l border-line' : ''
+                        } ${isActive ? 'bg-cyan text-cyan-ink' : 'bg-panel text-ink hover:bg-panel2'}`}
                     >
                       {id === 'hw' ? 'Hardware' : 'Networking'}
                     </button>
@@ -371,11 +381,10 @@ export function DashboardView() {
           </div>
 
           <div
-            className={`grid gap-3 ${
-              activeTrack.lessons.length === 6
+            className={`grid gap-3 ${activeTrack.lessons.length === 6
                 ? 'grid-cols-6 max-[1180px]:grid-cols-3 max-[600px]:grid-cols-2'
                 : 'grid-cols-5 max-[1180px]:grid-cols-3 max-[600px]:grid-cols-2'
-            }`}
+              }`}
           >
             {activeTrack.lessons.map((lesson, idx) => {
               const derived = activeProgress.lessons[idx];
@@ -438,11 +447,10 @@ export function DashboardView() {
                       <button
                         type="button"
                         onClick={() => navigate(`learn/${key}`)}
-                        className={`sb-cut-sm inline-flex items-center px-3.5 py-1.5 border-0 text-[12px] font-semibold cursor-pointer ${
-                          isCur
+                        className={`sb-cut-sm inline-flex items-center px-3.5 py-1.5 border-0 text-[12px] font-semibold cursor-pointer ${isCur
                             ? 'bg-[var(--dark-card)] text-white hover:opacity-90'
                             : 'bg-panel2 text-ink hover:bg-panel3'
-                        }`}
+                          }`}
                       >
                         {isDone ? 'Cleared' : 'Play now'}
                       </button>
@@ -462,33 +470,51 @@ export function DashboardView() {
                 Daily quests
               </h2>
               <p className="m-0 mt-1 text-[13px] text-muted">
-                Resets daily · complete goals to claim bonus XP
+                Fresh set every day · complete goals to claim bonus XP
               </p>
             </div>
-            <span className="num text-[13px] font-bold text-ink">
-              {completedQuestsCount} / {dailyQuests.length} done
-            </span>
+            <div className="flex items-center gap-3 flex-wrap">
+              <button
+                type="button"
+                disabled={rerollsLeft === 0 || !hasRerollableQuests}
+                onClick={rerollDailyQuests}
+                className="inline-flex items-center gap-1.5 min-h-8 px-3 border border-line bg-panel2 text-ink text-[12px] font-semibold cursor-pointer hover:border-ink transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+                title={
+                  rerollsLeft === 0
+                    ? 'No shuffles remaining today'
+                    : !hasRerollableQuests
+                      ? 'All active quests are already complete'
+                      : 'Swap unfinished quests for a different challenge'
+                }
+              >
+                Shuffle ({rerollsLeft} left)
+              </button>
+              <span className="num text-[13px] font-bold text-ink">
+                {completedQuestsCount} / {dailyQuests.length} done
+              </span>
+            </div>
           </div>
 
           <div className="grid grid-cols-4 max-[1024px]:grid-cols-2 max-[600px]:grid-cols-1 gap-3">
             {dailyQuests.map((q) => {
               const pct = q.target > 0 ? Math.round((q.progress / q.target) * 100) : 0;
-              const actionLabel =
-                q.id === 'daily-quiz'
-                  ? 'Go to lessons'
-                  : q.id === 'daily-lab'
-                    ? 'Open lab'
-                    : q.id === 'daily-arena'
-                      ? 'Enter Arena'
-                      : 'Ask BYTE';
               return (
                 <article key={q.id} className="p-4 border border-line bg-bg/40 flex flex-col gap-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="m-0 font-head text-[15px] font-bold leading-snug text-ink">{q.title}</h3>
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`px-2 py-0.5 border text-[10px] font-bold uppercase tracking-[0.06em] ${q.tag === 'Challenge'
+                          ? 'border-cyan/50 bg-you text-cyan'
+                          : 'border-line bg-panel2 text-muted'
+                        }`}
+                    >
+                      {q.tag}
+                    </span>
                     <span className="num shrink-0 px-2 py-0.5 bg-you text-cyan text-[12px] font-bold">
                       +{q.xpReward} XP
                     </span>
                   </div>
+
+                  <h3 className="m-0 font-head text-[15px] font-bold leading-snug text-ink">{q.title}</h3>
 
                   <p className="m-0 text-[13px] leading-[1.45] text-muted flex-1">{q.description}</p>
 
@@ -527,10 +553,10 @@ export function DashboardView() {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => triggerQuestAction(q.id)}
+                      onClick={() => triggerQuestAction(q.action)}
                       className="mt-1 w-full inline-flex items-center justify-center min-h-10 px-3 border border-line bg-panel text-ink font-semibold text-[12.5px] cursor-pointer hover:border-ink hover:bg-panel2 transition-colors"
                     >
-                      {actionLabel}
+                      {q.actionLabel}
                     </button>
                   )}
                 </article>

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ALL_QUIZ_QUESTIONS, getQuizQuestionById } from '../../../data/quizBank';
 import {
+  buildBotDuelAnswers,
+  buildDuelReview,
   calculateStreakBountyXp,
   calculateStreakSpeedBonusMs,
   canAffordWager,
@@ -9,8 +11,12 @@ import {
   DUEL_QUESTION_COUNT,
   DUEL_WAGER_OPTIONS,
   formatDuelTime,
+  isFreshOpenClassroomDuel,
+  OPEN_CLASSROOM_DUEL_MAX_AGE_MS,
+  pickBotChoiceForQuestion,
   pickDuelQuestionIds,
   resolveLoserStreakAfterLoss,
+  sanitizeDuelAnswers,
   shouldAwardStreakShield,
 } from '../duel';
 
@@ -91,5 +97,89 @@ describe('duel domain rules', () => {
     expect(canEnterStreakWager(1)).toBe(true);
     expect(formatDuelTime(14_260)).toBe('14.3s');
     expect(formatDuelTime(null)).toBe('—');
+  });
+
+  it('sanitizes duel answer arrays and generates deterministic bot choices', () => {
+    expect(sanitizeDuelAnswers('not-an-array')).toEqual([]);
+    expect(sanitizeDuelAnswers([0, -1, 2.5, 'bad', 3, null, 1], 6)).toEqual([
+      0,
+      null,
+      null,
+      null,
+      3,
+      null,
+    ]);
+
+    expect(pickBotChoiceForQuestion(2, 4, 0, true)).toBe(2);
+    const wrong = pickBotChoiceForQuestion(2, 4, 3, false);
+    expect(wrong).not.toBe(2);
+    expect(wrong).toBeGreaterThanOrEqual(0);
+    expect(wrong).toBeLessThan(4);
+
+    const sampleQuestions = ALL_QUIZ_QUESTIONS.slice(0, 8);
+    const botChoices = buildBotDuelAnswers(sampleQuestions, [1]);
+    expect(botChoices).toHaveLength(8);
+    expect(botChoices[0]).toBe(1);
+    // Pattern marks indices 3 and 7 (questions #4 and #8) wrong, others correct
+    expect(botChoices[3]).not.toBe(sampleQuestions[3].correctIndex);
+    expect(botChoices[7]).not.toBe(sampleQuestions[7].correctIndex);
+    expect(botChoices[1]).toBe(sampleQuestions[1].correctIndex);
+    expect(botChoices[2]).toBe(sampleQuestions[2].correctIndex);
+  });
+
+  it('builds per-question duel review with choice details and bit fallbacks', () => {
+    const questions = ALL_QUIZ_QUESTIONS.slice(0, 3);
+    const wrong0 = (questions[0].correctIndex + 1) % questions[0].choices.length;
+    const wrong1 = (questions[1].correctIndex + 1) % questions[1].choices.length;
+
+    const review = buildDuelReview(
+      questions,
+      [questions[0].correctIndex, wrong1, null],
+      [wrong0],
+      undefined,
+      [0, 1, 0],
+    );
+
+    expect(review.myCorrect).toBe(1);
+    expect(review.myWrong).toBe(1);
+    expect(review.myUnanswered).toBe(1);
+    expect(review.opponentCorrect).toBe(1);
+    expect(review.opponentWrong).toBe(2);
+    expect(review.opponentUnanswered).toBe(0);
+    expect(review.myBits).toEqual([1, 0, undefined]);
+    expect(review.opponentBits).toEqual([0, 1, 0]);
+
+    expect(review.items[0]).toMatchObject({
+      index: 0,
+      myChoice: questions[0].correctIndex,
+      myStatus: 'correct',
+      opponentChoice: wrong0,
+      opponentStatus: 'wrong',
+    });
+    expect(review.items[1]).toMatchObject({
+      index: 1,
+      myChoice: wrong1,
+      myStatus: 'wrong',
+      opponentChoice: null,
+      opponentStatus: 'correct',
+    });
+    expect(review.items[2]).toMatchObject({
+      index: 2,
+      myChoice: null,
+      myStatus: 'unanswered',
+      opponentChoice: null,
+      opponentStatus: 'wrong',
+    });
+  });
+
+  it('filters out stale open classroom duels older than two hours', () => {
+    const now = Date.parse('2026-12-01T12:00:00.000Z');
+    const freshIso = new Date(now - 30 * 60 * 1000).toISOString();
+    const staleIso = new Date(now - OPEN_CLASSROOM_DUEL_MAX_AGE_MS - 1000).toISOString();
+
+    expect(isFreshOpenClassroomDuel({ createdAt: freshIso }, now)).toBe(true);
+    expect(isFreshOpenClassroomDuel({ createdAt: staleIso }, now)).toBe(false);
+    expect(isFreshOpenClassroomDuel({ createdAt: null }, now)).toBe(true);
+    expect(isFreshOpenClassroomDuel({}, now)).toBe(true);
   });
 });

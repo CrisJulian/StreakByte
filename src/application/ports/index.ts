@@ -137,8 +137,14 @@ export interface DuelService {
   joinDuel(code: string): Promise<DuelRoom>;
   getDuel(duelId: string): Promise<DuelRoom | null>;
   listOpenClassroomDuels(classroomIds: string[]): Promise<DuelRoom[]>;
+  subscribeClassroomDuels(classroomIds: string[], onChange: () => void): () => void;
   setReady(duelId: string, ready: boolean): Promise<DuelRoom>;
-  submitResult(duelId: string, score: number, timeMs: number): Promise<DuelRoom>;
+  submitResult(
+    duelId: string,
+    score: number,
+    timeMs: number,
+    answers?: Array<number | null>,
+  ): Promise<DuelRoom>;
   cancelOrForfeitDuel(duelId: string): Promise<DuelRoom>;
   subscribeDuel(
     duelId: string,

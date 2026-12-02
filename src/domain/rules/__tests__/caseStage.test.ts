@@ -11,6 +11,7 @@ import {
   installIoShield,
   lowerBoard,
   placeBoardScrew,
+  placeCasePart,
   placeCasePsu,
   placeGpuBracketScrew,
   placePsuScrew,
@@ -308,5 +309,21 @@ describe('caseStage state machine and guided/sandbox rules', () => {
 
   it('guarantees DEFAULT_MOTHERBOARD has Micro-ATX formFactor for case checks', () => {
     expect(DEFAULT_MOTHERBOARD.formFactor).toBe('Micro-ATX');
+  });
+
+  it('strips wrong-bay location hints in placeCasePart when hideHints is true', () => {
+    let s = enterCaseStage(buildCompleteBoard('guided', 'cooler', 'gpu')).state;
+    s = selectCase(s, 'case_atx_mid').state;
+
+    const guidedWrong = placeCasePart(s, 'IO_CUTOUT', 'psu');
+    expect(guidedWrong.placed).toBe(false);
+    expect(guidedWrong.state.message).toContain('Rear I/O shield');
+
+    const timedWrong = placeCasePart(s, 'IO_CUTOUT', 'psu', undefined, undefined, {
+      hideHints: true,
+    });
+    expect(timedWrong.placed).toBe(false);
+    expect(timedWrong.state.bad).toBe(1);
+    expect(timedWrong.state.message).toBe('Not there. That part does not belong in this bay.');
   });
 });

@@ -17,10 +17,12 @@ import {
 } from '@dnd-kit/core';
 import { CornerBrackets } from '../../components/ByteMascotSvg';
 import { Icon } from '../../components/Icon';
+import { BuildChecklist, type ChecklistStepItem } from '../../components/pcLab/BuildChecklist';
 import { LESSON_XP_BY_KEY } from '../../data/curriculum';
 import {
   currentNetworkHintStep,
   deriveNetworkStepFlags,
+  getNetworkChecklistSubSteps,
   hasNextNetworkHint,
   isNetworkHintUsedForCurrentStep,
   NET_CABLE_NAMES,
@@ -302,23 +304,22 @@ export function NetworkBuildLab() {
   const completeNetworkBuild = useStreakByteStore((s) => s.completeNetworkBuild);
 
   const availableXp = calculateTotalXp(completions, LESSON_XP_BY_KEY, labBonusXp, xpSpent);
+  const isTimedMode = labSessionMode === 'timed';
   const hintUsedForStep = isNetworkHintUsedForCurrentStep(net);
   const hasRemainingStep = currentNetworkHintStep(net) !== null;
   const hasHint = hasNextNetworkHint(net);
   const notEnoughXp = availableXp < LAB_HINT_COST_XP;
   const hintDisabled =
-    labTimedOut || labSessionMode === 'timed' || !hasRemainingStep || hintUsedForStep || notEnoughXp;
+    labTimedOut || !hasRemainingStep || hintUsedForStep || notEnoughXp;
   const hintTitle = labTimedOut
     ? 'Time is up'
-    : labSessionMode === 'timed'
-      ? 'Hints are disabled in Timed mode'
-      : !hasRemainingStep
-        ? 'All topology and IP steps are complete — run Test connection'
-        : hintUsedForStep
-          ? 'Hint already unlocked for this step — complete this step to unlock the next hint'
-          : !hasHint || notEnoughXp
-            ? `Need ${LAB_HINT_COST_XP} XP to buy a hint (you have ${availableXp} XP)`
-            : `Buy next-step hint for ${LAB_HINT_COST_XP} XP`;
+    : !hasRemainingStep
+      ? 'All topology and IP steps are complete — run Test connection'
+      : hintUsedForStep
+        ? 'Hint already unlocked for this step — complete this step to unlock the next hint'
+        : !hasHint || notEnoughXp
+          ? `Need ${LAB_HINT_COST_XP} XP to buy a hint (you have ${availableXp} XP)`
+          : `Buy next-step hint for ${LAB_HINT_COST_XP} XP`;
 
   const [draggingDev, setDraggingDev] = useState<NetDeviceId | null>(null);
   const [draggingCable, setDraggingCable] = useState<CableType | null>(null);
@@ -381,12 +382,41 @@ export function NetworkBuildLab() {
   };
 
   const stepFlags = deriveNetworkStepFlags(net);
-  const steps = [
-    { label: 'Place 4 devices', done: stepFlags[0] },
-    { label: 'Wire WAN & uplink', done: stepFlags[1] },
-    { label: 'Wire PC & Laptop', done: stepFlags[2] },
-    { label: 'Configure IPs', done: stepFlags[3] },
-    { label: 'Run ping test', done: stepFlags[4] },
+  const netSubGroups = getNetworkChecklistSubSteps(net);
+  const steps: ChecklistStepItem[] = [
+    {
+      id: 'place',
+      label: 'Place 4 devices',
+      done: stepFlags[0],
+      subSteps: netSubGroups[0].subSteps,
+      subStepsUnlocked: netSubGroups[0].unlocked,
+    },
+    {
+      id: 'wire-core',
+      label: 'Wire WAN & uplink',
+      done: stepFlags[1],
+      subSteps: netSubGroups[1].subSteps,
+      subStepsUnlocked: netSubGroups[1].unlocked,
+    },
+    {
+      id: 'wire-hosts',
+      label: 'Wire PC & Laptop',
+      done: stepFlags[2],
+      subSteps: netSubGroups[2].subSteps,
+      subStepsUnlocked: netSubGroups[2].unlocked,
+    },
+    {
+      id: 'config-hosts',
+      label: 'Configure IPs',
+      done: stepFlags[3],
+      subSteps: netSubGroups[3].subSteps,
+      subStepsUnlocked: netSubGroups[3].unlocked,
+    },
+    {
+      id: 'ping',
+      label: 'Run ping test',
+      done: stepFlags[4],
+    },
   ];
   const firstUndoneIdx = steps.findIndex((s) => !s.done);
 
@@ -735,37 +765,18 @@ export function NetworkBuildLab() {
         </div>
 
         <div className="grid gap-2.5">
-          <section aria-label="Network checklist" className="bg-panel border border-line p-3">
-            <h2 className="m-0 font-head text-[15px] font-bold">LAN checklist</h2>
-            <ol className="grid grid-cols-2 gap-x-2 gap-y-1.5 mt-2">
-              {steps.map((step, idx) => {
-                const isCur = idx === firstUndoneIdx;
-                return (
-                  <li
-                    key={step.label}
-                    className={`flex items-center gap-2 font-semibold text-[11px] ${step.done || isCur ? 'text-ink' : 'text-muted'
-                      }`}
-                  >
-                    <span
-                      className={`grid place-items-center w-5 h-5 border font-bold text-[10px] font-mono flex-none ${step.done
-                          ? 'bg-green border-green text-green-ink'
-                          : isCur
-                            ? 'bg-cyan border-cyan text-cyan-ink'
-                            : 'bg-panel2 border-line text-muted'
-                        }`}
-                    >
-                      {step.done ? (
-                        <Icon name="check" className="w-3 h-3" strokeWidth={3} />
-                      ) : (
-                        idx + 1
-                      )}
-                    </span>
-                    <span className="truncate">{step.label}</span>
-                  </li>
-                );
-              })}
-            </ol>
-          </section>
+          <BuildChecklist
+            title="LAN checklist"
+            ariaLabel="Network checklist"
+            steps={steps}
+            firstUndoneIdx={firstUndoneIdx}
+            availableXp={availableXp}
+            hintCostXp={LAB_HINT_COST_XP}
+            canUnlockSubSteps={!hintDisabled}
+            hintsDisabledByMode={labSessionMode === 'timed'}
+            unlockHintTitle={hintTitle}
+            onUnlockSubSteps={triggerNetworkHint}
+          />
 
           <div
             role="status"
@@ -921,17 +932,19 @@ export function NetworkBuildLab() {
             </div>
           )}
 
-          <div className="grid grid-cols-[auto_1fr] gap-2">
-            <button
-              type="button"
-              disabled={hintDisabled}
-              onClick={triggerNetworkHint}
-              title={hintTitle}
-              className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3.5 border border-line bg-panel text-ink font-bold text-[11px] uppercase tracking-[0.06em] cursor-pointer transition-colors hover:border-ink hover:bg-panel2 disabled:opacity-45 disabled:cursor-not-allowed"
-            >
-              <Icon name="bulb" className="w-4 h-4" />
-              {hintUsedForStep ? 'Hint used' : `Hint · ${LAB_HINT_COST_XP} XP`}
-            </button>
+          <div className={isTimedMode ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-[auto_1fr] gap-2'}>
+            {!isTimedMode && (
+              <button
+                type="button"
+                disabled={hintDisabled}
+                onClick={triggerNetworkHint}
+                title={hintTitle}
+                className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3.5 border border-line bg-panel text-ink font-bold text-[11px] uppercase tracking-[0.06em] cursor-pointer transition-colors hover:border-ink hover:bg-panel2 disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                <Icon name="bulb" className="w-4 h-4" />
+                {hintUsedForStep ? 'Hint used' : `Hint · ${LAB_HINT_COST_XP} XP`}
+              </button>
+            )}
             {net.pingPassed ? (
               <button
                 type="button"

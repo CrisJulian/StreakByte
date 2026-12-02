@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { playSfx } from '../audio/soundEffects';
-import { ALL_QUIZ_QUESTIONS, QUIZ_BANK } from '../data/quizBank';
-import { ARENA_SCENARIOS } from '../data/arenaScenarios';
+import { ALL_QUIZ_QUESTIONS, getQuizQuestionById, QUIZ_BANK } from '../data/quizBank';
+import { ARENA_SCENARIO_BY_ID, ARENA_SCENARIOS } from '../data/arenaScenarios';
 import { getTrackProgress, isLessonKeyLocked, LESSON_XP_BY_KEY, lessonLabel, TRACKS } from '../data/curriculum';
 import { LESSON_CONTENT } from '../data/lessons';
 import type { LessonCompletion } from '../domain/entities/progress';
@@ -28,11 +28,13 @@ import {
 } from '../domain/rules/quiz';
 import { services } from '../composition';
 import type { AuthUser, ClassroomSummary, LeaderboardEntry, SyncOperation } from '../application/ports';
-import { generateArenaDuelTokens } from '../domain/rules/arenaQuestions';
+import { generateArenaDuelTokens, resolveArenaQuestion } from '../domain/rules/arenaQuestions';
 import {
+  buildBotDuelAnswers,
   createInitialArenaStats,
   determineDuelWinner,
   DUEL_QUESTION_COUNT,
+  sanitizeDuelAnswers,
   type ArenaStats,
   type DuelProgressEvent,
   type DuelRoom,
@@ -68,6 +70,7 @@ import {
   placePart,
   pressM2Flat,
   removeM2Screw,
+  removeRamStick,
   returnToBoardStage,
   rotateCpuPart,
   seatGpuCard,
@@ -111,7 +114,9 @@ import {
 import {
   claimDailyQuest as claimDailyQuestRule,
   createDailyActivity,
+  DAILY_QUEST_MAX_REROLLS,
   ensureDailyActivity,
+  rerollDailyQuests as rerollDailyQuestsRule,
   type DailyActivityState,
   type DailyQuestId,
 } from '../domain/rules/dailyQuests';
@@ -449,12 +454,13 @@ export interface StreakByteStore {
   levelUpEvent: { level: number; title: string; tick: number } | null;
   dismissLevelUp: () => void;
   claimDailyQuest: (questId: DailyQuestId) => void;
+  rerollDailyQuests: () => void;
   restoreCurrentStreak: () => Promise<void>;
   buyStreakRestore: () => Promise<void>;
 
   // Arena & Live 1v1 Duels
   setArenaTab: (tab: 'duel' | 'practice') => void;
-  refreshClassroomDuels: () => Promise<void>;
+  refreshClassroomDuels: (opts?: { syncClassrooms?: boolean; notify?: boolean }) => Promise<void>;
   createDuelRoom: (opts: {
     track: DuelTrack;
     wagerXp: number;
@@ -464,7 +470,7 @@ export interface StreakByteStore {
   startBotTestDuel: (track: DuelTrack) => void;
   joinDuelRoom: (code: string) => Promise<boolean>;
   setDuelReady: (ready: boolean) => Promise<void>;
-  submitDuelResult: (score: number, timeMs: number) => Promise<void>;
+  submitDuelResult: (score: number, timeMs: number, answers?: Array<number | null>) => Promise<void>;
   cancelOrForfeitDuel: () => Promise<void>;
   setActiveDuel: (room: DuelRoom | null) => void;
   setOpponentProgress: (progress: DuelProgressEvent | null) => void;
@@ -526,6 +532,7 @@ export interface StreakByteStore {
   wipeThermalPaste: () => boolean;
   toggleRamClips: (slotId: RamSlotId) => boolean;
   seatRamStick: (slotId: RamSlotId) => boolean;
+  removeRamStick: (slotId: RamSlotId) => boolean;
   removeM2Screw: () => boolean;
   pressM2Flat: () => boolean;
   placeM2Screw: () => boolean;
@@ -839,6 +846,24 @@ export const useStreakByteStore = create<StreakByteStore>()(
         get().showToast(`+${rewardXp} XP claimed!`);
       },
 
+      rerollDailyQuests: () => {
+        const current = get();
+        const today = localDayString();
+        const normalized = ensureDailyActivity(current.dailyActivity, today);
+        const { next, rerolledCount } = rerollDailyQuestsRule(normalized);
+        if (rerolledCount === 0) {
+          get().showToast(
+            normalized.rerollsUsed >= DAILY_QUEST_MAX_REROLLS
+              ? 'No rerolls left today.'
+              : 'All quests are already complete!',
+          );
+          return;
+        }
+        playSfx('combo', { enabled: current.profileSettings.soundEffects, combo: 1 });
+        set({ dailyActivity: next });
+        get().showToast('Swapped in fresh daily quests!');
+      },
+
       setAuthUser: (user) => {
         const prevId = get().authUser?.id ?? null;
         const nextId = user?.id ?? null;
@@ -1087,6 +1112,7 @@ export const useStreakByteStore = create<StreakByteStore>()(
             selectedClassroomId: room.id,
           }));
           await get().refreshLeaderboard();
+          void get().refreshClassroomDuels();
           get().showToast(`Classroom created (${room.joinCode}).`);
           return { ok: true };
         } catch (err) {
@@ -1109,6 +1135,7 @@ export const useStreakByteStore = create<StreakByteStore>()(
             };
           });
           await get().refreshLeaderboard();
+          void get().refreshClassroomDuels();
           get().showToast(`Joined ${room.name}!`);
           return { ok: true };
         } catch (err) {
@@ -1161,7 +1188,16 @@ export const useStreakByteStore = create<StreakByteStore>()(
               enabled: get().profileSettings.soundEffects,
             });
           }
-          if (room.id !== LOCAL_TEST_DUEL_ID) {
+          if (room.id === LOCAL_TEST_DUEL_ID) {
+            const today = localDayString();
+            const prevDaily = ensureDailyActivity(get().dailyActivity, today);
+            set({
+              dailyActivity: {
+                ...prevDaily,
+                botDuelsFinished: prevDaily.botDuelsFinished + 1,
+              },
+            });
+          } else {
             const playerScore = room.hostId === authId ? room.hostScore : room.guestScore;
             if (playerScore !== null || room.winnerId === authId) {
               const today = localDayString();
@@ -1172,6 +1208,7 @@ export const useStreakByteStore = create<StreakByteStore>()(
                 dailyActivity: {
                   ...prevDaily,
                   arenaDuelsFinished: prevDaily.arenaDuelsFinished + 1,
+                  arenaDuelsWon: prevDaily.arenaDuelsWon + (room.winnerId === authId ? 1 : 0),
                 },
                 streak: nextStreak,
               });
@@ -1218,11 +1255,13 @@ export const useStreakByteStore = create<StreakByteStore>()(
             hostReady: true,
             hostScore: null,
             hostTimeMs: null,
+            hostAnswers: [],
             guestId: 'byte-bot',
             guestName: 'BYTE Bot (Test)',
             guestReady: true,
             guestScore: null,
             guestTimeMs: null,
+            guestAnswers: [],
             startedAt: new Date(Date.now() + 2000).toISOString(),
             winnerId: null,
             settled: true,
@@ -1234,17 +1273,46 @@ export const useStreakByteStore = create<StreakByteStore>()(
         }));
       },
 
-      refreshClassroomDuels: async () => {
-        const ids = get().classrooms.map((c) => c.id);
-        if (ids.length === 0 || get().isGuest || !get().authUser) {
+      refreshClassroomDuels: async (opts) => {
+        if (get().isGuest || !get().authUser) {
           set({ openClassroomDuels: [] });
           return;
         }
         try {
+          if (opts?.syncClassrooms) {
+            const myClassrooms = await services.progress.loadMyClassrooms();
+            set((state) => ({
+              classrooms: myClassrooms,
+              selectedClassroomId: myClassrooms.some((c) => c.id === state.selectedClassroomId)
+                ? state.selectedClassroomId
+                : (myClassrooms[0]?.id ?? null),
+            }));
+          }
+
+          const ids = get().classrooms.map((c) => c.id);
+          if (ids.length === 0) {
+            set({ openClassroomDuels: [] });
+            if (opts?.notify) {
+              get().showToast('Join or create a classroom in Leaderboard first.');
+            }
+            return;
+          }
+
           const list = await services.duel.listOpenClassroomDuels(ids);
           set({ openClassroomDuels: list });
-        } catch {
-          // ignore network hiccup
+          if (opts?.notify) {
+            get().showToast(
+              list.length === 0
+                ? 'No open classroom challenges right now.'
+                : `Found ${list.length} open classroom ${list.length === 1 ? 'challenge' : 'challenges'}.`,
+            );
+          }
+        } catch (err) {
+          if (opts?.notify) {
+            get().showToast(
+              err instanceof Error ? err.message : 'Could not refresh classroom challenges.',
+            );
+          }
         }
       },
 
@@ -1303,16 +1371,22 @@ export const useStreakByteStore = create<StreakByteStore>()(
         }
       },
 
-      submitDuelResult: async (score, timeMs) => {
+      submitDuelResult: async (score, timeMs, answers = []) => {
         const active = get().activeDuel;
         if (!active) return;
         if (active.id === LOCAL_TEST_DUEL_ID) {
           const opp = get().opponentProgress;
-          const total = active.questionIds.length;
+          const duelQuestions = active.questionIds
+            .map((id) => resolveArenaQuestion(id, ARENA_SCENARIO_BY_ID, getQuizQuestionById))
+            .filter((item): item is NonNullable<typeof item> => Boolean(item));
+          const hostAnswers = sanitizeDuelAnswers(answers, duelQuestions.length);
+          const botAnswers = buildBotDuelAnswers(duelQuestions, opp?.choices);
           const botScore =
-            opp && opp.finished
-              ? opp.score
-              : Math.min(total, Math.max(4, total - 2));
+            duelQuestions.length > 0
+              ? duelQuestions.reduce((acc, q, idx) => acc + (botAnswers[idx] === q.correctIndex ? 1 : 0), 0)
+              : opp && opp.finished
+                ? opp.score
+                : Math.min(active.questionIds.length, Math.max(4, active.questionIds.length - 2));
           const botTimeMs = Math.max(8000, Math.round(timeMs * 1.15));
           const winnerId = determineDuelWinner(
             { id: active.hostId, score, timeMs },
@@ -1323,14 +1397,16 @@ export const useStreakByteStore = create<StreakByteStore>()(
             status: 'finished',
             hostScore: score,
             hostTimeMs: timeMs,
+            hostAnswers,
             guestScore: botScore,
             guestTimeMs: botTimeMs,
+            guestAnswers: botAnswers,
             winnerId,
           });
           return;
         }
         try {
-          const updated = await services.duel.submitResult(active.id, score, timeMs);
+          const updated = await services.duel.submitResult(active.id, score, timeMs, answers);
           get().setActiveDuel(updated);
         } catch (err) {
           get().showToast(err instanceof Error ? err.message : 'Could not submit duel score.');
@@ -1616,7 +1692,9 @@ export const useStreakByteStore = create<StreakByteStore>()(
 
       placePcPart: (slotId, draggedPart) => {
         if (get().labTimedOut) return false;
-        const { state, placed } = placePart(get().pc, slotId, draggedPart);
+        const { state, placed } = placePart(get().pc, slotId, draggedPart, undefined, {
+          hideHints: get().labSessionMode === 'timed',
+        });
         set({
           pc: state,
           lastMistake: placed ? null : buildLabMistake('pc', state.message),
@@ -1682,6 +1760,17 @@ export const useStreakByteStore = create<StreakByteStore>()(
       seatRamStick: (slotId) => {
         if (get().labTimedOut) return false;
         const { state, placed } = seatRamStick(get().pc, slotId);
+        set({
+          pc: state,
+          lastMistake: placed ? null : buildLabMistake('pc', state.message),
+        });
+        playSfx(placed ? 'snap' : 'error', { enabled: get().profileSettings.soundEffects });
+        return placed;
+      },
+
+      removeRamStick: (slotId) => {
+        if (get().labTimedOut) return false;
+        const { state, placed } = removeRamStick(get().pc, slotId);
         set({
           pc: state,
           lastMistake: placed ? null : buildLabMistake('pc', state.message),
@@ -1810,7 +1899,14 @@ export const useStreakByteStore = create<StreakByteStore>()(
 
       placePcCasePart: (slotId, draggedPart) => {
         if (get().labTimedOut) return false;
-        const { state, placed } = placeCasePartRule(get().pc, slotId, draggedPart);
+        const { state, placed } = placeCasePartRule(
+          get().pc,
+          slotId,
+          draggedPart,
+          undefined,
+          undefined,
+          { hideHints: get().labSessionMode === 'timed' },
+        );
         set({
           pc: state,
           lastMistake: placed ? null : buildLabMistake('pc', state.message),
@@ -2049,7 +2145,13 @@ export const useStreakByteStore = create<StreakByteStore>()(
         const nextXp = calculateTotalXp(nextCompletions, LESSON_XP_BY_KEY, nextBonus, current.xpSpent);
         const nextStreak = recordActivity(current.streak, today);
         const prevDaily = ensureDailyActivity(current.dailyActivity, today);
-        const nextDaily = { ...prevDaily, labsCompleted: prevDaily.labsCompleted + 1 };
+        const usedHints = (current.pc.unlockedHintSteps?.length ?? 0) > 0;
+        const nextDaily = {
+          ...prevDaily,
+          labsCompleted: prevDaily.labsCompleted + 1,
+          pcLabsCompleted: prevDaily.pcLabsCompleted + 1,
+          labsWithoutHints: prevDaily.labsWithoutHints + (usedHints ? 0 : 1),
+        };
         const levelUp = maybeLevelUp(prevXp, nextXp, current.profileSettings.soundEffects);
         if (!levelUp) {
           playSfx('postBeep', { enabled: current.profileSettings.soundEffects });
@@ -2100,7 +2202,9 @@ export const useStreakByteStore = create<StreakByteStore>()(
 
       placeNetworkDevice: (spot, draggedDevice) => {
         if (get().labTimedOut) return false;
-        const { state, placed } = placeDevice(get().net, spot, draggedDevice);
+        const { state, placed } = placeDevice(get().net, spot, draggedDevice, {
+          hideHints: get().labSessionMode === 'timed',
+        });
         set({
           net: state,
           lastMistake: placed ? null : buildLabMistake('net', state.message),
@@ -2114,7 +2218,9 @@ export const useStreakByteStore = create<StreakByteStore>()(
 
       wireNetworkLink: (linkId, draggedCable) => {
         if (get().labTimedOut) return false;
-        const { state, wired } = wireLink(get().net, linkId, draggedCable);
+        const { state, wired } = wireLink(get().net, linkId, draggedCable, {
+          hideHints: get().labSessionMode === 'timed',
+        });
         set({
           net: state,
           lastMistake: wired ? null : buildLabMistake('net', state.message),
@@ -2235,7 +2341,13 @@ export const useStreakByteStore = create<StreakByteStore>()(
         const nextXp = calculateTotalXp(nextCompletions, LESSON_XP_BY_KEY, nextBonus, current.xpSpent);
         const nextStreak = recordActivity(current.streak, today);
         const prevDaily = ensureDailyActivity(current.dailyActivity, today);
-        const nextDaily = { ...prevDaily, labsCompleted: prevDaily.labsCompleted + 1 };
+        const usedHints = (current.net.unlockedHintSteps?.length ?? 0) > 0;
+        const nextDaily = {
+          ...prevDaily,
+          labsCompleted: prevDaily.labsCompleted + 1,
+          netLabsCompleted: prevDaily.netLabsCompleted + 1,
+          labsWithoutHints: prevDaily.labsWithoutHints + (usedHints ? 0 : 1),
+        };
         const levelUp = maybeLevelUp(prevXp, nextXp, current.profileSettings.soundEffects);
         if (!levelUp) {
           playSfx('ping', { enabled: current.profileSettings.soundEffects });
@@ -2292,13 +2404,25 @@ export const useStreakByteStore = create<StreakByteStore>()(
         const last = nextQuiz.answers[nextQuiz.answers.length - 1];
         const q = current.quiz.questions[current.quiz.index];
         const mistake = last && !last.correct && q ? buildQuizMistake(q, last.choiceIndex) : null;
-        set({ quiz: nextQuiz, lastMistake: mistake });
         if (last?.correct) {
+          const combo = currentCombo(nextQuiz.answers);
+          const today = localDayString();
+          const prevDaily = ensureDailyActivity(current.dailyActivity, today);
+          set({
+            quiz: nextQuiz,
+            lastMistake: mistake,
+            dailyActivity: {
+              ...prevDaily,
+              quizCorrectAnswers: prevDaily.quizCorrectAnswers + 1,
+              maxQuizCombo: Math.max(prevDaily.maxQuizCombo, combo),
+            },
+          });
           playSfx('combo', {
             enabled: current.profileSettings.soundEffects,
-            combo: currentCombo(nextQuiz.answers),
+            combo,
           });
         } else {
+          set({ quiz: nextQuiz, lastMistake: mistake });
           playSfx('error', { enabled: current.profileSettings.soundEffects });
         }
       },
@@ -2383,7 +2507,12 @@ export const useStreakByteStore = create<StreakByteStore>()(
         const current = get().completedSections;
         const next = recordSectionCompletion(current, lessonKey, sectionIndex);
         if (next === current) return;
-        set({ completedSections: next });
+        const today = localDayString();
+        const prevDaily = ensureDailyActivity(get().dailyActivity, today);
+        set({
+          completedSections: next,
+          dailyActivity: { ...prevDaily, sectionsRead: prevDaily.sectionsRead + 1 },
+        });
         void persistOrQueue(
           get,
           set,

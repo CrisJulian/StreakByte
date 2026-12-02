@@ -36,12 +36,14 @@ interface BoardViewProps {
   activeRegion?: BoardRegionId;
   maxZoom?: number;
   hideOverviewLabels?: boolean;
+  hideHints?: boolean;
   disabled?: boolean;
   onActivateSlot: (slotId: PcSlotId) => void;
   onToggleLever: () => void;
   onApplyPaste: (durationMs?: number) => void;
   onToggleRamClips: (slotId: RamSlotId) => void;
   onSeatRamStick: (slotId: RamSlotId) => void;
+  onRemoveRamStick?: (slotId: RamSlotId) => void;
   onRemoveM2Screw: () => void;
   onPressM2Flat: () => void;
   onFastenM2Screw: () => void;
@@ -58,12 +60,14 @@ export function BoardView({
   activeRegion = 'overview',
   maxZoom,
   hideOverviewLabels = false,
+  hideHints = false,
   disabled = false,
   onActivateSlot,
   onToggleLever,
   onApplyPaste,
   onToggleRamClips,
   onSeatRamStick,
+  onRemoveRamStick,
   onRemoveM2Screw,
   onPressM2Flat,
   onFastenM2Screw,
@@ -207,6 +211,7 @@ export function BoardView({
           installedCpuSocket={installedCpuSocket}
           pc={pc}
           draggingComponent={draggingComponent}
+          hideHints={hideHints}
           disabled={disabled}
           onActivateSlot={onActivateSlot}
           onToggleLever={onToggleLever}
@@ -222,10 +227,12 @@ export function BoardView({
         ramSeatHoldMs={board.ramSeatHoldMs}
         pc={pc}
         draggingComponent={draggingComponent}
+        hideHints={hideHints}
         disabled={disabled}
         onActivateSlot={onActivateSlot}
         onToggleRamClips={onToggleRamClips}
         onSeatRamStick={onSeatRamStick}
+        onRemoveRamStick={onRemoveRamStick}
         onHoldActiveChange={setHoldingRam}
         onHoldStateChange={setRamHold}
       />
@@ -236,6 +243,7 @@ export function BoardView({
           m2Slot={m2Slot}
           pc={pc}
           draggingComponent={draggingComponent}
+          hideHints={hideHints}
           disabled={disabled}
           onActivateSlot={onActivateSlot}
           onRemoveM2Screw={onRemoveM2Screw}
@@ -253,6 +261,7 @@ export function BoardView({
           pcieSlot={pcieSlot}
           pc={pc}
           draggingComponent={draggingComponent}
+          hideHints={hideHints}
           disabled={disabled}
           onActivateSlot={onActivateSlot}
           onToggleGpuLatch={onToggleGpuLatch}

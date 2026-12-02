@@ -36,6 +36,7 @@ import {
   currentPcHintStep,
   hasNextPcHint,
   isPcHintUsedForCurrentStep,
+  isPcStepHintUnlocked,
   nextHint,
 } from './pcBuildHints';
 import {
@@ -77,6 +78,7 @@ export {
   scorePcBuild,
   currentPcHintStep,
   isPcHintUsedForCurrentStep,
+  isPcStepHintUnlocked,
   hasNextPcHint,
   nextHint,
 };
@@ -123,11 +125,12 @@ export function createInitialPcState(options?: InitialPcStateOptions): PcBuildSt
     psu: false,
     ok: 0,
     bad: 0,
-    message: 'Lift the CPU socket lever, align the AM5 CPU, and install it.',
+    message: 'Step 1: Install the CPU on the motherboard. Need specific steps? Unlock a hint with XP.',
     hintSlots: [],
     caseHintTargets: [],
     hintTick: 0,
     hintedStep: null,
+    unlockedHintSteps: [],
     lastPlacedSlot: null,
     lastPlacedTick: 0,
   };
@@ -523,6 +526,53 @@ export function seatRamStick(
   };
 }
 
+export function removeRamStick(
+  pc: PcBuildState,
+  slotId: RamSlotId,
+  board: MotherboardData = DEFAULT_MOTHERBOARD,
+): PlaceResult {
+  if (pc.caseState.boardStatus !== 'not_placed') {
+    return {
+      placed: false,
+      state: {
+        ...pc,
+        message: 'Cannot remove RAM after the board is inside the case.',
+      },
+    };
+  }
+  const res = transitionRamSlot(pc.ramSlots[slotId], { type: 'REMOVE_RAM' });
+  if (res.error) {
+    return {
+      placed: false,
+      state: { ...pc, message: res.error },
+    };
+  }
+
+  const wasSeated = pc.ramSlots[slotId] === 'seated';
+  const nextRamSlots = { ...pc.ramSlots, [slotId]: res.nextState };
+  const nextRam = seatedRamMap(nextRamSlots);
+  const dual = checkDualChannelRam(nextRamSlots, board.ramDualChannelSlots);
+  const ramWarnings = dual.warning ? [dual.warning] : [];
+
+  const next = withDerivedEvaluation(
+    {
+      ...pc,
+      stage: 'board',
+      ramSlots: nextRamSlots,
+      ram: nextRam,
+      ramWarnings,
+      selectedPart: null,
+      hintSlots: [],
+      caseHintTargets: [],
+      hintedStep: null,
+      ok: wasSeated ? Math.max(0, pc.ok - 1) : pc.ok,
+      message: `Removed DDR5 RAM from slot ${slotId}. Place it in another slot or close the clips.`,
+    },
+    board,
+  );
+  return { placed: true, state: next };
+}
+
 export function removeM2Screw(pc: PcBuildState): PlaceResult {
   const res = transitionM2Slot(pc.m2State, { type: 'REMOVE_SCREW' });
   if (res.error) {
@@ -691,6 +741,7 @@ export function placePart(
   slotId: PcSlotId,
   draggedPart?: PcComponentId,
   board: MotherboardData = DEFAULT_MOTHERBOARD,
+  options?: { hideHints?: boolean },
 ): PlaceResult {
   const isRamSlot = (RAM_SLOT_IDS as readonly string[]).includes(slotId);
 
@@ -722,6 +773,21 @@ export function placePart(
       pc.selectedPart === 'gpu_long_x16')
   ) {
     return seatGpuCard(pc, board);
+  }
+
+  if (
+    !draggedPart &&
+    !pc.selectedPart &&
+    isRamSlot &&
+    pc.ramSlots[slotId as RamSlotId] === 'seated'
+  ) {
+    return {
+      placed: false,
+      state: {
+        ...pc,
+        message: `RAM stick in ${slotId} is seated. Click its clips or use Remove RAM ${slotId} to move it.`,
+      },
+    };
   }
 
   const componentId = draggedPart ?? pc.selectedPart;
@@ -757,7 +823,9 @@ export function placePart(
         state: {
           ...pc,
           bad: pc.bad + 1,
-          message: 'Not there. Apply thermal paste on top of the locked CPU.',
+          message: options?.hideHints
+            ? 'Not there. That part does not belong in this slot.'
+            : 'Not there. Apply thermal paste on top of the locked CPU.',
         },
       };
     }
@@ -771,7 +839,9 @@ export function placePart(
         state: {
           ...pc,
           bad: pc.bad + 1,
-          message: 'Not there. Place the M.2 screw on the M.2 standoff.',
+          message: options?.hideHints
+            ? 'Not there. That part does not belong in this slot.'
+            : 'Not there. Place the M.2 screw on the M.2 standoff.',
         },
       };
     }
@@ -835,7 +905,9 @@ export function placePart(
       state: {
         ...pc,
         bad: pc.bad + 1,
-        message: `Not there. ${PC_HINTS[component.type as keyof typeof PC_HINTS] ?? 'Check the matching slot.'}`,
+        message: options?.hideHints
+          ? 'Not there. That part does not belong in this slot.'
+          : `Not there. ${PC_HINTS[component.type as keyof typeof PC_HINTS] ?? 'Check the matching slot.'}`,
       },
     };
   }

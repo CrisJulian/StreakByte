@@ -10,10 +10,12 @@ interface RamSectionProps {
   ramSeatHoldMs: number;
   pc: PcBuildState;
   draggingComponent: PcComponentData | null;
+  hideHints?: boolean;
   disabled: boolean;
   onActivateSlot: (slotId: PcSlotId) => void;
   onToggleRamClips: (slotId: RamSlotId) => void;
   onSeatRamStick: (slotId: RamSlotId) => void;
+  onRemoveRamStick?: (slotId: RamSlotId) => void;
   onHoldActiveChange?: (active: boolean) => void;
   onHoldStateChange?: (hold: { slotId: RamSlotId; progress: number } | null) => void;
 }
@@ -23,10 +25,12 @@ export function RamSection({
   ramSeatHoldMs,
   pc,
   draggingComponent,
+  hideHints = false,
   disabled,
   onActivateSlot,
   onToggleRamClips,
   onSeatRamStick,
+  onRemoveRamStick,
   onHoldActiveChange,
   onHoldStateChange,
 }: RamSectionProps) {
@@ -92,6 +96,7 @@ export function RamSection({
             pc={pc}
             hinted={pc.hintSlots.includes(slot.slotId)}
             hintTick={pc.hintTick}
+            hideHints={hideHints}
             onPointerDown={() => startRamHold(ramId)}
             onPointerUp={cancelRamHold}
             onPointerCancel={cancelRamHold}
@@ -144,6 +149,7 @@ export function RamSection({
             slotState={ramState}
             disabled={disabled}
             onToggle={() => onToggleRamClips(ramId)}
+            onRemove={onRemoveRamStick ? () => onRemoveRamStick(ramId) : undefined}
           />
         );
       })}

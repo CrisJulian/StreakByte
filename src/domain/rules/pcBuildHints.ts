@@ -29,16 +29,29 @@ export function currentPcHintStep(pc: PcBuildState): PcHintStep | null {
   return null;
 }
 
+function withUnlockedPcStep(pc: PcBuildState, step: PcHintStep): PcHintStep[] {
+  const prev = pc.unlockedHintSteps ?? [];
+  return prev.includes(step) ? prev : [...prev, step];
+}
+
+/** Returns true if specific sub-steps / hint guidance for `step` were unlocked with XP. */
+export function isPcStepHintUnlocked(
+  pc: Pick<PcBuildState, 'hintedStep' | 'unlockedHintSteps'>,
+  step: PcHintStep,
+): boolean {
+  return pc.hintedStep === step || (pc.unlockedHintSteps ?? []).includes(step);
+}
+
 /** Returns true if a hint was already purchased for the current incomplete step. */
 export function isPcHintUsedForCurrentStep(pc: PcBuildState): boolean {
   const step = currentPcHintStep(pc);
-  return step !== null && pc.hintedStep === step;
+  return step !== null && isPcStepHintUnlocked(pc, step);
 }
 
-/** Returns true when at least one required build step remains and hasn't been hinted yet. */
+/** Returns true when at least one required build step remains and hasn't been unlocked yet. */
 export function hasNextPcHint(pc: PcBuildState): boolean {
   const step = currentPcHintStep(pc);
-  return step !== null && pc.hintedStep !== step;
+  return step !== null && !isPcStepHintUnlocked(pc, step);
 }
 
 /** Next hint: points at the first step the learner hasn't finished across board & case stages. */
@@ -61,6 +74,7 @@ export function nextHint(pc: PcBuildState): PcBuildState {
       caseHintTargets: [],
       hintTick: bump,
       hintedStep: step,
+      unlockedHintSteps: withUnlockedPcStep(pc, step),
     };
   }
   if (step === 'cooler') {
@@ -75,6 +89,7 @@ export function nextHint(pc: PcBuildState): PcBuildState {
       caseHintTargets: [],
       hintTick: bump,
       hintedStep: step,
+      unlockedHintSteps: withUnlockedPcStep(pc, step),
     };
   }
   if (step === 'ram') {
@@ -90,6 +105,7 @@ export function nextHint(pc: PcBuildState): PcBuildState {
       caseHintTargets: [],
       hintTick: bump,
       hintedStep: step,
+      unlockedHintSteps: withUnlockedPcStep(pc, step),
     };
   }
   if (step === 'm2') {
@@ -111,6 +127,7 @@ export function nextHint(pc: PcBuildState): PcBuildState {
       caseHintTargets: [],
       hintTick: bump,
       hintedStep: step,
+      unlockedHintSteps: withUnlockedPcStep(pc, step),
     };
   }
   if (step === 'gpu') {
@@ -128,6 +145,7 @@ export function nextHint(pc: PcBuildState): PcBuildState {
       caseHintTargets: [],
       hintTick: bump,
       hintedStep: step,
+      unlockedHintSteps: withUnlockedPcStep(pc, step),
     };
   }
   if (step === 'enter_case') {
@@ -138,6 +156,7 @@ export function nextHint(pc: PcBuildState): PcBuildState {
       caseHintTargets: [],
       hintTick: bump,
       hintedStep: step,
+      unlockedHintSteps: withUnlockedPcStep(pc, step),
     };
   }
   if (step === 'case') {
@@ -148,6 +167,7 @@ export function nextHint(pc: PcBuildState): PcBuildState {
       caseHintTargets: ['CASE_BAY'],
       hintTick: bump,
       hintedStep: step,
+      unlockedHintSteps: withUnlockedPcStep(pc, step),
     };
   }
   if (step === 'io_shield') {
@@ -158,6 +178,7 @@ export function nextHint(pc: PcBuildState): PcBuildState {
       caseHintTargets: ['IO_CUTOUT'],
       hintTick: bump,
       hintedStep: step,
+      unlockedHintSteps: withUnlockedPcStep(pc, step),
     };
   }
   if (step === 'board_mount') {
@@ -178,6 +199,7 @@ export function nextHint(pc: PcBuildState): PcBuildState {
       caseHintTargets: ['BOARD_BAY'],
       hintTick: bump,
       hintedStep: step,
+      unlockedHintSteps: withUnlockedPcStep(pc, step),
     };
   }
   if (step === 'psu') {
@@ -192,6 +214,7 @@ export function nextHint(pc: PcBuildState): PcBuildState {
       caseHintTargets: ['PSU_BAY'],
       hintTick: bump,
       hintedStep: step,
+      unlockedHintSteps: withUnlockedPcStep(pc, step),
     };
   }
   if (step === 'gpu_bracket') {
@@ -203,6 +226,7 @@ export function nextHint(pc: PcBuildState): PcBuildState {
       caseHintTargets: ['GPU_BRACKET'],
       hintTick: bump,
       hintedStep: step,
+      unlockedHintSteps: withUnlockedPcStep(pc, step),
     };
   }
   if (step === 'cables') {
@@ -225,6 +249,7 @@ export function nextHint(pc: PcBuildState): PcBuildState {
       caseHintTargets: targets,
       hintTick: bump,
       hintedStep: step,
+      unlockedHintSteps: withUnlockedPcStep(pc, step),
     };
   }
   if (step === 'power_on') {
@@ -235,6 +260,7 @@ export function nextHint(pc: PcBuildState): PcBuildState {
       caseHintTargets: [],
       hintTick: bump,
       hintedStep: step,
+      unlockedHintSteps: withUnlockedPcStep(pc, step),
     };
   }
   return {

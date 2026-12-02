@@ -1,6 +1,14 @@
 import type { DuelService, DuelSubscription } from '../../application/ports';
 import { generateJoinCode, isValidJoinCode, normalizeJoinCode } from '../../domain/rules/classroom';
-import type { DuelProgressEvent, DuelRoom, DuelStatus, DuelTrack, DuelWagerMode } from '../../domain/rules/duel';
+import {
+  isFreshOpenClassroomDuel,
+  sanitizeDuelAnswers,
+  type DuelProgressEvent,
+  type DuelRoom,
+  type DuelStatus,
+  type DuelTrack,
+  type DuelWagerMode,
+} from '../../domain/rules/duel';
 import { supabase } from './supabaseClient';
 
 function mapDuelRow(row: Record<string, unknown>): DuelRoom {
@@ -31,6 +39,7 @@ function mapDuelRow(row: Record<string, unknown>): DuelRoom {
     hostScore: row.host_score === null || row.host_score === undefined ? null : Number(row.host_score),
     hostTimeMs:
       row.host_time_ms === null || row.host_time_ms === undefined ? null : Number(row.host_time_ms),
+    hostAnswers: sanitizeDuelAnswers(row.host_answers),
     guestId: typeof row.guest_id === 'string' ? row.guest_id : null,
     guestName: typeof row.guest_name === 'string' ? row.guest_name : null,
     guestReady: Boolean(row.guest_ready),
@@ -38,7 +47,9 @@ function mapDuelRow(row: Record<string, unknown>): DuelRoom {
       row.guest_score === null || row.guest_score === undefined ? null : Number(row.guest_score),
     guestTimeMs:
       row.guest_time_ms === null || row.guest_time_ms === undefined ? null : Number(row.guest_time_ms),
+    guestAnswers: sanitizeDuelAnswers(row.guest_answers),
     startedAt: typeof row.started_at === 'string' ? row.started_at : null,
+    createdAt: typeof row.created_at === 'string' ? row.created_at : null,
     winnerId: typeof row.winner_id === 'string' ? row.winner_id : null,
     settled: Boolean(row.settled),
     bountyXp: Math.max(0, Number(row.bounty_xp) || 0),
@@ -115,8 +126,56 @@ export const supabaseDuel: DuelService = {
       .order('created_at', { ascending: false })
       .limit(20);
 
-    if (error || !data) return [];
-    return (data as Record<string, unknown>[]).map(mapDuelRow);
+    if (error) {
+      throw new Error(error.message || 'Could not load classroom challenges.');
+    }
+    if (!data) return [];
+    const nowMs = Date.now();
+    return (data as Record<string, unknown>[])
+      .map(mapDuelRow)
+      .filter((room) => isFreshOpenClassroomDuel(room, nowMs));
+  },
+
+  subscribeClassroomDuels(classroomIds, onChange) {
+    if (!supabase || classroomIds.length === 0) {
+      return () => undefined;
+    }
+
+    const client = supabase;
+    const idSet = new Set(classroomIds);
+    const key = classroomIds.slice().sort().join(',');
+    const channel = client
+      .channel(`classroom-duels:${key}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'duels' },
+        (payload) => {
+          const nextRow =
+            payload.new && typeof payload.new === 'object'
+              ? (payload.new as Record<string, unknown>)
+              : null;
+          const prevRow =
+            payload.old && typeof payload.old === 'object'
+              ? (payload.old as Record<string, unknown>)
+              : null;
+          const hasNextClassroom = Boolean(nextRow && 'classroom_id' in nextRow);
+          const nextId = typeof nextRow?.classroom_id === 'string' ? nextRow.classroom_id : null;
+          const prevId = typeof prevRow?.classroom_id === 'string' ? prevRow.classroom_id : null;
+
+          if (
+            !hasNextClassroom ||
+            (nextId !== null && idSet.has(nextId)) ||
+            (prevId !== null && idSet.has(prevId))
+          ) {
+            onChange();
+          }
+        },
+      )
+      .subscribe();
+
+    return () => {
+      void client.removeChannel(channel);
+    };
   },
 
   async setReady(duelId, ready) {
@@ -133,15 +192,26 @@ export const supabaseDuel: DuelService = {
     return mapDuelRow(data as Record<string, unknown>);
   },
 
-  async submitResult(duelId, score, timeMs) {
+  async submitResult(duelId, score, timeMs, answers = []) {
     if (!supabase) {
       throw new Error('Sign in with Google to submit duel score.');
     }
-    const { data, error } = await supabase.rpc('submit_duel_result', {
+    const cleanAnswers = sanitizeDuelAnswers(answers);
+    let { data, error } = await supabase.rpc('submit_duel_result', {
       p_duel_id: duelId,
       p_score: score,
       p_time_ms: timeMs,
+      p_answers: cleanAnswers,
     });
+    if (error?.code === 'PGRST202') {
+      const legacy = await supabase.rpc('submit_duel_result', {
+        p_duel_id: duelId,
+        p_score: score,
+        p_time_ms: timeMs,
+      });
+      data = legacy.data;
+      error = legacy.error;
+    }
     if (error || !data) {
       throw new Error(error?.message || 'Could not submit duel score.');
     }

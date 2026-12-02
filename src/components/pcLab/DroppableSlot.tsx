@@ -12,6 +12,7 @@ export interface DroppableSlotProps {
   pc: PcBuildState;
   hinted: boolean;
   hintTick: number;
+  hideHints?: boolean;
   onActivate: () => void;
   onPointerDown?: () => void;
   onPointerUp?: () => void;
@@ -26,6 +27,7 @@ export function DroppableSlot({
   pc,
   hinted,
   hintTick,
+  hideHints = false,
   onActivate,
   onPointerDown,
   onPointerUp,
@@ -43,14 +45,14 @@ export function DroppableSlot({
       (draggingComponent?.type === 'paste' && slot.slotId === 'COOLER') ||
       (draggingComponent?.type === 'screw' && slot.slotId === 'M2'));
 
-  const isValidTarget = acceptsDragging && !filledPart;
+  const isValidTarget = !hideHints && acceptsDragging && !filledPart;
 
   const classes = [
     'slot',
     filledPart ? 'filled' : '',
     isValidTarget ? 'valid-target' : '',
     isOver && !filledPart ? 'over' : '',
-    hinted ? 'hint' : '',
+    !hideHints && hinted ? 'hint' : '',
   ]
     .filter(Boolean)
     .join(' ');

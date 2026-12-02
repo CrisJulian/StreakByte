@@ -310,6 +310,12 @@ describe('useStreakByteStore', () => {
   });
 
   it('tracks daily quest completion, awards XP once per claim, and activates today’s streak', () => {
+    useStreakByteStore.setState((s) => ({
+      dailyActivity: {
+        ...s.dailyActivity,
+        activeQuestIds: ['daily-quiz', 'daily-lab', 'daily-arena', 'daily-buddy'],
+      },
+    }));
     expect(useStreakByteStore.getState().streak.current).toBe(0);
     useStreakByteStore.getState().claimDailyQuest('daily-buddy');
     expect(useStreakByteStore.getState().labBonusXp).toBe(0);
@@ -526,11 +532,13 @@ describe('quiz flow in the store', () => {
       hostReady: false,
       hostScore: null,
       hostTimeMs: null,
+      hostAnswers: [],
       guestId: null,
       guestName: null,
       guestReady: false,
       guestScore: null,
       guestTimeMs: null,
+      guestAnswers: [],
       startedAt: null,
       winnerId: null,
       settled: false,
@@ -550,6 +558,12 @@ describe('quiz flow in the store', () => {
     });
     const syncSpy = vi.spyOn(services.progress, 'syncLeaderboardEntry').mockResolvedValue();
     try {
+      useStreakByteStore.setState((s) => ({
+        dailyActivity: {
+          ...s.dailyActivity,
+          activeQuestIds: ['daily-quiz', 'daily-lab', 'daily-arena', 'daily-buddy'],
+        },
+      }));
       const ok = await useStreakByteStore
         .getState()
         .createDuelRoom({ track: 'hw', wagerXp: 0, classroomId: null });
@@ -698,41 +712,41 @@ describe('quiz flow in the store', () => {
     expect(useStreakByteStore.getState().placePcPart('CPU', 'cpu_am5')).toBe(true);
   });
 
-  it('charges 25 XP for PcBuildLab and NetworkBuildLab hints and enforces XP/mode/completion guards', () => {
+  it('charges 300 XP for PcBuildLab and NetworkBuildLab hints and enforces XP/mode/completion guards', () => {
     // 0 XP blocks paid hint without charging
     useStreakByteStore.getState().triggerPcHint();
     expect(useStreakByteStore.getState().xpSpent).toBe(0);
-    expect(useStreakByteStore.getState().toastMessage).toContain('25 XP');
+    expect(useStreakByteStore.getState().toastMessage).toContain('300 XP');
 
     useStreakByteStore.getState().triggerNetworkHint();
     expect(useStreakByteStore.getState().xpSpent).toBe(0);
 
-    // Grant 100 XP -> first PC hint deducts 25 XP, second click on same step costs 0 XP
-    useStreakByteStore.setState({ labBonusXp: 100 });
+    // Grant 1200 XP -> first PC hint deducts 300 XP, second click on same step costs 0 XP
+    useStreakByteStore.setState({ labBonusXp: 1200 });
     useStreakByteStore.getState().triggerPcHint();
-    expect(useStreakByteStore.getState().xpSpent).toBe(25);
+    expect(useStreakByteStore.getState().xpSpent).toBe(300);
     expect(useStreakByteStore.getState().pc.message).toContain('Install the CPU');
 
     useStreakByteStore.getState().triggerPcHint();
-    expect(useStreakByteStore.getState().xpSpent).toBe(25);
+    expect(useStreakByteStore.getState().xpSpent).toBe(300);
 
-    // Advancing to CPU cooler step unlocks next hint for 25 XP
+    // Advancing to CPU cooler step unlocks next hint for 300 XP
     installCpuInStore();
     useStreakByteStore.getState().triggerPcHint();
-    expect(useStreakByteStore.getState().xpSpent).toBe(50);
+    expect(useStreakByteStore.getState().xpSpent).toBe(600);
     expect(useStreakByteStore.getState().pc.message).toContain('Mount the CPU cooler');
 
-    // Network hint deducts 25 XP once per step, and stays locked until Router is placed
+    // Network hint deducts 300 XP once per step, and stays locked until Router is placed
     useStreakByteStore.getState().triggerNetworkHint();
-    expect(useStreakByteStore.getState().xpSpent).toBe(75);
+    expect(useStreakByteStore.getState().xpSpent).toBe(900);
     expect(useStreakByteStore.getState().net.message).toContain('Router slot');
 
     useStreakByteStore.getState().triggerNetworkHint();
-    expect(useStreakByteStore.getState().xpSpent).toBe(75);
+    expect(useStreakByteStore.getState().xpSpent).toBe(900);
 
     useStreakByteStore.getState().placeNetworkDevice('router', 'router');
     useStreakByteStore.getState().triggerNetworkHint();
-    expect(useStreakByteStore.getState().xpSpent).toBe(100);
+    expect(useStreakByteStore.getState().xpSpent).toBe(1200);
     expect(useStreakByteStore.getState().net.message).toContain('8-Port Switch');
 
     // All steps complete -> no XP charged
@@ -766,11 +780,11 @@ describe('quiz flow in the store', () => {
     }));
     useStreakByteStore.getState().triggerPcHint();
     useStreakByteStore.getState().triggerNetworkHint();
-    expect(useStreakByteStore.getState().xpSpent).toBe(100);
+    expect(useStreakByteStore.getState().xpSpent).toBe(1200);
 
     // Timed mode and timed-out states ignore hint purchases
     useStreakByteStore.getState().resetAll();
-    useStreakByteStore.setState({ labBonusXp: 100, labSessionMode: 'timed' });
+    useStreakByteStore.setState({ labBonusXp: 1200, labSessionMode: 'timed' });
     useStreakByteStore.getState().triggerPcHint();
     useStreakByteStore.getState().triggerNetworkHint();
     expect(useStreakByteStore.getState().xpSpent).toBe(0);
@@ -911,6 +925,12 @@ describe('quiz flow in the store', () => {
       email: 'old@example.com',
       displayName: 'Old User',
     });
+    useStreakByteStore.setState((s) => ({
+      dailyActivity: {
+        ...s.dailyActivity,
+        activeQuestIds: ['daily-quiz', 'daily-lab', 'daily-arena', 'daily-buddy'],
+      },
+    }));
     useStreakByteStore.getState().recordLessonResult('hw-1', 15, 15);
     useStreakByteStore.getState().markLessonSectionCompleted('hw-1', 0);
     useStreakByteStore.getState().sendChatMessage('Explain the RAM key notch');
@@ -936,5 +956,51 @@ describe('quiz flow in the store', () => {
     expect(next.xpSpent).toBe(0);
     expect(next.dailyActivity.studyBuddyMessages).toBe(0);
     expect(next.profileLoaded).toBe(false);
+  });
+
+  it('tracks varied quest counters (sections, quiz streak, bot duels) and rerolls active quests', async () => {
+    useStreakByteStore.setState((s) => ({
+      dailyActivity: {
+        ...s.dailyActivity,
+        activeQuestIds: ['quiz-combo', 'lab-no-hints', 'arena-bot', 'study-sections-2'],
+      },
+    }));
+
+    // Track sectionsRead on reading section check-off (idempotent per section)
+    useStreakByteStore.getState().markLessonSectionCompleted('hw-1', 0);
+    useStreakByteStore.getState().markLessonSectionCompleted('hw-1', 0);
+    useStreakByteStore.getState().markLessonSectionCompleted('hw-1', 1);
+    expect(useStreakByteStore.getState().dailyActivity.sectionsRead).toBe(2);
+
+    // Track quizCorrectAnswers & maxQuizCombo on correct quiz submissions
+    useStreakByteStore.getState().syncFromHash('#quiz/hw-1');
+    for (let i = 0; i < 3; i += 1) {
+      const quiz = useStreakByteStore.getState().quiz!;
+      const q = quiz.questions[quiz.index];
+      useStreakByteStore.getState().selectQuizChoice(q.correctIndex);
+      useStreakByteStore.getState().submitQuizAnswer();
+      useStreakByteStore.getState().nextQuizQuestion();
+    }
+    expect(useStreakByteStore.getState().dailyActivity.quizCorrectAnswers).toBe(3);
+    expect(useStreakByteStore.getState().dailyActivity.maxQuizCombo).toBe(3);
+
+    // Track botDuelsFinished without touching arenaDuelsFinished
+    useStreakByteStore.getState().startBotTestDuel('mixed');
+    await useStreakByteStore.getState().submitDuelResult(6, 10000);
+    expect(useStreakByteStore.getState().dailyActivity.botDuelsFinished).toBe(1);
+    expect(useStreakByteStore.getState().dailyActivity.arenaDuelsFinished).toBe(0);
+
+    // Reroll preserves completed arena-bot & study-sections-2 and swaps incomplete slots
+    useStreakByteStore.getState().rerollDailyQuests();
+    const afterReroll = useStreakByteStore.getState().dailyActivity;
+    expect(afterReroll.rerollsUsed).toBe(1);
+    expect(afterReroll.activeQuestIds[0]).not.toBe('quiz-combo');
+    expect(afterReroll.activeQuestIds[1]).not.toBe('lab-no-hints');
+    expect(afterReroll.activeQuestIds[2]).toBe('arena-bot');
+    expect(afterReroll.activeQuestIds[3]).toBe('study-sections-2');
+
+    // Claiming completed arena-bot awards +35 XP
+    useStreakByteStore.getState().claimDailyQuest('arena-bot');
+    expect(useStreakByteStore.getState().labBonusXp).toBe(35);
   });
 });

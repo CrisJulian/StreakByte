@@ -9,6 +9,7 @@ interface M2SectionProps {
   m2Slot: MotherboardSlotData;
   pc: PcBuildState;
   draggingComponent: PcComponentData | null;
+  hideHints?: boolean;
   disabled: boolean;
   onActivateSlot: (slotId: PcSlotId) => void;
   onRemoveM2Screw: () => void;
@@ -23,6 +24,7 @@ export function M2Section({
   m2Slot,
   pc,
   draggingComponent,
+  hideHints = false,
   disabled,
   onActivateSlot,
   onRemoveM2Screw,
@@ -144,6 +146,7 @@ export function M2Section({
         pc={pc}
         hinted={pc.hintSlots.includes('M2')}
         hintTick={pc.hintTick}
+        hideHints={hideHints}
         onPointerDown={startM2FlatHold}
         onPointerUp={cancelM2FlatHold}
         onPointerCancel={cancelM2FlatHold}

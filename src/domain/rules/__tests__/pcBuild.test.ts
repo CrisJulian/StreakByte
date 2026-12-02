@@ -23,12 +23,14 @@ import {
   installedPcPartsCount,
   isPcBuildComplete,
   isPcHintUsedForCurrentStep,
+  isPcStepHintUnlocked,
   missingPcParts,
   nextHint,
   placeM2Screw,
   placePart,
   pressM2Flat,
   removeM2Screw,
+  removeRamStick,
   rotateCpuPart,
   scorePcBuild,
   seatGpuCard,
@@ -107,6 +109,28 @@ describe('pcBuild rules', () => {
     expect(placed).toBe(false);
     expect(state.bad).toBe(1);
     expect(state.message).toContain('PCIe x16');
+
+    const hidden = placePart(
+      createInitialPcState({ initialCpuRotation: 90 }),
+      'A1',
+      'gpu',
+      undefined,
+      { hideHints: true },
+    );
+    expect(hidden.placed).toBe(false);
+    expect(hidden.state.bad).toBe(1);
+    expect(hidden.state.message).toBe('Not there. That part does not belong in this slot.');
+
+    const hiddenPaste = placePart(
+      createInitialPcState({ initialCpuRotation: 90 }),
+      'M2',
+      'thermal_paste',
+      undefined,
+      { hideHints: true },
+    );
+    expect(hiddenPaste.placed).toBe(false);
+    expect(hiddenPaste.state.bad).toBe(1);
+    expect(hiddenPaste.state.message).toBe('Not there. That part does not belong in this slot.');
   });
 
   it('asks for a part when none is selected', () => {
@@ -372,5 +396,77 @@ describe('pcBuild rules', () => {
     expect(s.hintedStep).toBeNull();
     expect(isPcHintUsedForCurrentStep(s)).toBe(false);
     expect(hasNextPcHint(s)).toBe(true);
+  });
+
+  it('allows removing unseated or seated RAM sticks to move slots, and blocks removal once board is in case', () => {
+    let s = createInitialPcState({ initialCpuRotation: 0 });
+    s = toggleRamClips(s, 'A1').state;
+    s = placePart(s, 'A1', 'ram').state;
+    expect(s.ok).toBe(0);
+
+    // Removing an unseated stick leaves ok unchanged and re-opens the slot
+    const removedUnseated = removeRamStick(s, 'A1');
+    expect(removedUnseated.placed).toBe(true);
+    expect(removedUnseated.state.ramSlots.A1).toBe('clips_open');
+    expect(removedUnseated.state.ok).toBe(0);
+
+    // Seat A1 (clips already open after removal) and B1 -> dual-channel warning appears and ok increments by 2
+    s = seatRamStick(placePart(removedUnseated.state, 'A1', 'ram').state, 'A1').state;
+    s = installRamStick(s, 'B1');
+    expect(s.ok).toBe(2);
+    expect(s.ram).toEqual({ A1: true, B1: true });
+    expect(s.buildWarnings).toContain('For dual-channel, use slots A2 and B2.');
+
+    // Remove both seated sticks -> ok decrements cleanly, ram map & warning clear
+    s = removeRamStick(s, 'A1').state;
+    expect(s.ok).toBe(1);
+    expect(s.ram.A1).toBeUndefined();
+    expect(s.ramSlots.A1).toBe('clips_open');
+
+    s = removeRamStick(s, 'B1').state;
+    expect(s.ok).toBe(0);
+    expect(s.ram).toEqual({});
+    expect(s.buildWarnings).not.toContain('For dual-channel, use slots A2 and B2.');
+
+    // Re-install into A2 and B2 cleanly without warning
+    s = installRamStick(s, 'A2');
+    s = installRamStick(s, 'B2');
+    expect(s.ok).toBe(2);
+    expect(s.ram).toEqual({ A2: true, B2: true });
+    expect(s.buildWarnings).not.toContain('For dual-channel, use slots A2 and B2.');
+
+    // Once board is placed in the case, RAM cannot be removed
+    const inCase = {
+      ...s,
+      stage: 'case' as const,
+      caseState: { ...s.caseState, boardStatus: 'board_placed' as const },
+    };
+    const blocked = removeRamStick(inCase, 'A2');
+    expect(blocked.placed).toBe(false);
+    expect(blocked.state.message).toMatch(/inside the case/i);
+  });
+
+  it('tracks unlockedHintSteps per step across hints and part removals without spoiling future steps', () => {
+    let s = createInitialPcState({ initialCpuRotation: 90 });
+    expect(isPcStepHintUnlocked(s, 'cpu')).toBe(false);
+    expect(isPcStepHintUnlocked(s, 'cooler')).toBe(false);
+
+    s = nextHint(s);
+    expect(s.unlockedHintSteps).toEqual(['cpu']);
+    expect(isPcStepHintUnlocked(s, 'cpu')).toBe(true);
+    expect(isPcStepHintUnlocked(s, 'cooler')).toBe(false);
+
+    s = installAlignedCpu(s);
+    s = installPasteAndCooler(s);
+    s = nextHint(s);
+    expect(s.unlockedHintSteps).toEqual(['cpu', 'ram']);
+    expect(isPcStepHintUnlocked(s, 'ram')).toBe(true);
+
+    // Removing a RAM stick clears active highlight but keeps the 'ram' step unlocked
+    s = installRamStick(s, 'A1');
+    s = removeRamStick(s, 'A1').state;
+    expect(s.hintedStep).toBeNull();
+    expect(isPcStepHintUnlocked(s, 'ram')).toBe(true);
+    expect(hasNextPcHint(s)).toBe(false);
   });
 });

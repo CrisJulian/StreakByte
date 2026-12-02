@@ -56,6 +56,7 @@ export function createInitialNetState(): NetworkLabState {
     hintTarget: null,
     hintTick: 0,
     hintedStep: null,
+    unlockedHintSteps: [],
   };
 }
 
@@ -89,6 +90,7 @@ export function placeDevice(
   net: NetworkLabState,
   spot: NetDeviceId,
   draggedDevice?: NetDeviceId,
+  options?: { hideHints?: boolean },
 ): { state: NetworkLabState; placed: boolean } {
   const dev = draggedDevice ?? net.selectedDevice;
 
@@ -105,7 +107,9 @@ export function placeDevice(
       state: {
         ...net,
         bad: net.bad + 1,
-        message: `${NET_DEVICE_NAMES[dev]} belongs on the ${NET_DEVICE_NAMES[dev]} slot.`,
+        message: options?.hideHints
+          ? 'Wrong slot. That device does not belong here.'
+          : `${NET_DEVICE_NAMES[dev]} belongs on the ${NET_DEVICE_NAMES[dev]} slot.`,
       },
     };
   }
@@ -158,6 +162,7 @@ export function wireLink(
   net: NetworkLabState,
   linkId: NetLinkId,
   draggedCable?: CableType,
+  options?: { hideHints?: boolean },
 ): { state: NetworkLabState; wired: boolean } {
   const cable = draggedCable ?? net.selectedCable;
   if (!cable) {
@@ -191,7 +196,9 @@ export function wireLink(
         ...net,
         bad: net.bad + 1,
         issues: [...issues],
-        message: 'Plug Fiber or Coax into the ISP → Router WAN port (Cat6 is for local LAN links).',
+        message: options?.hideHints
+          ? 'Wrong cable for this link.'
+          : 'Plug Fiber or Coax into the ISP → Router WAN port (Cat6 is for local LAN links).',
       },
     };
   }
@@ -204,7 +211,9 @@ export function wireLink(
         ...net,
         bad: net.bad + 1,
         issues: [...issues],
-        message: `Use Ethernet (Cat6) for ${NET_LINK_LABELS[linkId]} — Fiber/Coax belongs on the WAN line.`,
+        message: options?.hideHints
+          ? 'Wrong cable for this link.'
+          : `Use Ethernet (Cat6) for ${NET_LINK_LABELS[linkId]} — Fiber/Coax belongs on the WAN line.`,
       },
     };
   }
@@ -354,6 +363,83 @@ export function hasNextNetworkHint(net: NetworkLabState): boolean {
   return step !== null && net.hintedStep !== step;
 }
 
+function withUnlockedNetStep(
+  net: NetworkLabState,
+  step: NetworkHintStep,
+): NetworkHintStep[] {
+  const prev = net.unlockedHintSteps ?? [];
+  return prev.includes(step) ? prev : [...prev, step];
+}
+
+export interface NetworkChecklistSubStep {
+  id: string;
+  label: string;
+  done: boolean;
+}
+
+export interface NetworkChecklistGroupMeta {
+  subSteps: NetworkChecklistSubStep[] | null;
+  unlocked: boolean;
+}
+
+/** Specific sub-steps & XP-unlock status for each of the 5 LAN checklist steps. */
+export function getNetworkChecklistSubSteps(
+  net: NetworkLabState,
+): [
+  NetworkChecklistGroupMeta,
+  NetworkChecklistGroupMeta,
+  NetworkChecklistGroupMeta,
+  NetworkChecklistGroupMeta,
+  NetworkChecklistGroupMeta,
+] {
+  const unlockedSet = new Set<NetworkHintStep>(net.unlockedHintSteps ?? []);
+  if (net.hintedStep) unlockedSet.add(net.hintedStep);
+
+  const hasAny = (...steps: NetworkHintStep[]) => steps.some((s) => unlockedSet.has(s));
+
+  return [
+    {
+      unlocked: hasAny('place-router', 'place-switch', 'place-pc', 'place-laptop'),
+      subSteps: [
+        { id: 'place-router', label: 'Place Router', done: net.placed.router },
+        { id: 'place-switch', label: 'Place 8-Port Switch', done: net.placed.switch },
+        { id: 'place-pc', label: 'Place Workstation PC', done: net.placed.pc },
+        { id: 'place-laptop', label: 'Place Laptop', done: net.placed.laptop },
+      ],
+    },
+    {
+      unlocked: hasAny('wire-wan', 'wire-uplink'),
+      subSteps: [
+        { id: 'wire-wan', label: 'WAN: ISP → Router (Fiber/Coax)', done: Boolean(net.links.wan) },
+        { id: 'wire-uplink', label: 'Uplink: Router → Switch (Cat6)', done: Boolean(net.links.uplink) },
+      ],
+    },
+    {
+      unlocked: hasAny('wire-pc', 'wire-laptop'),
+      subSteps: [
+        { id: 'wire-pc', label: 'Switch → PC (Cat6)', done: Boolean(net.links.pc) },
+        { id: 'wire-laptop', label: 'Switch → Laptop (Cat6)', done: Boolean(net.links.laptop) },
+      ],
+    },
+    {
+      unlocked: hasAny('config-pc', 'config-laptop'),
+      subSteps: [
+        {
+          id: 'config-pc',
+          label: 'PC: 192.168.1.x / 255.255.255.0 / .1',
+          done: Boolean(net.savedDevices.pc),
+        },
+        {
+          id: 'config-laptop',
+          label: 'Laptop: 192.168.1.x / 255.255.255.0 / .1',
+          done: Boolean(net.savedDevices.laptop),
+        },
+      ],
+    },
+    { unlocked: true, subSteps: null },
+  ];
+}
+
 /** Next hint: guides placing devices, wiring cables, or configuring the next host IPv4 settings. */
 export function nextNetworkHint(net: NetworkLabState): NetworkLabState {
   const bump = net.hintTick + 1;
@@ -364,6 +450,7 @@ export function nextNetworkHint(net: NetworkLabState): NetworkLabState {
       hintTarget: 'router',
       hintTick: bump,
       hintedStep: step,
+      unlockedHintSteps: withUnlockedNetStep(net, step),
       message: 'Hint: Select Router in the tray and tap the Router slot (or drag it onto the slot).',
     };
   }
@@ -373,6 +460,7 @@ export function nextNetworkHint(net: NetworkLabState): NetworkLabState {
       hintTarget: 'switch',
       hintTick: bump,
       hintedStep: step,
+      unlockedHintSteps: withUnlockedNetStep(net, step),
       message: 'Hint: Select 8-Port Switch and place it in the Switch slot below the Router.',
     };
   }
@@ -382,6 +470,7 @@ export function nextNetworkHint(net: NetworkLabState): NetworkLabState {
       hintTarget: 'pc',
       hintTick: bump,
       hintedStep: step,
+      unlockedHintSteps: withUnlockedNetStep(net, step),
       message: 'Hint: Place Workstation PC on the bottom-left slot.',
     };
   }
@@ -391,6 +480,7 @@ export function nextNetworkHint(net: NetworkLabState): NetworkLabState {
       hintTarget: 'laptop',
       hintTick: bump,
       hintedStep: step,
+      unlockedHintSteps: withUnlockedNetStep(net, step),
       message: 'Hint: Place Laptop on the bottom-right slot.',
     };
   }
@@ -400,6 +490,7 @@ export function nextNetworkHint(net: NetworkLabState): NetworkLabState {
       hintTarget: 'wan',
       hintTick: bump,
       hintedStep: step,
+      unlockedHintSteps: withUnlockedNetStep(net, step),
       message: 'Hint: Choose Fiber or Coax, then tap the ISP → Router WAN link.',
     };
   }
@@ -409,6 +500,7 @@ export function nextNetworkHint(net: NetworkLabState): NetworkLabState {
       hintTarget: 'uplink',
       hintTick: bump,
       hintedStep: step,
+      unlockedHintSteps: withUnlockedNetStep(net, step),
       message: 'Hint: Choose Ethernet (Cat6), then tap the Router LAN → Switch uplink.',
     };
   }
@@ -418,6 +510,7 @@ export function nextNetworkHint(net: NetworkLabState): NetworkLabState {
       hintTarget: 'pc',
       hintTick: bump,
       hintedStep: step,
+      unlockedHintSteps: withUnlockedNetStep(net, step),
       message: 'Hint: Choose Ethernet (Cat6), then tap the Switch → PC link.',
     };
   }
@@ -427,6 +520,7 @@ export function nextNetworkHint(net: NetworkLabState): NetworkLabState {
       hintTarget: 'laptop',
       hintTick: bump,
       hintedStep: step,
+      unlockedHintSteps: withUnlockedNetStep(net, step),
       message: 'Hint: Choose Ethernet (Cat6), then tap the Switch → Laptop link.',
     };
   }
@@ -457,6 +551,7 @@ export function nextNetworkHint(net: NetworkLabState): NetworkLabState {
     hintTarget: target,
     hintTick: bump,
     hintedStep: step,
+    unlockedHintSteps: withUnlockedNetStep(net, step),
     message: `Hint (${NET_DEVICE_NAMES[target]}): Set IP ${suggestedIp}, Subnet mask ${LAN_MASK}, Gateway ${ROUTER_IP}.`,
   };
 }
