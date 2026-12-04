@@ -1692,7 +1692,9 @@ export const useStreakByteStore = create<StreakByteStore>()(
 
       placePcPart: (slotId, draggedPart) => {
         if (get().labTimedOut) return false;
-        const { state, placed } = placePart(get().pc, slotId, draggedPart);
+        const { state, placed } = placePart(get().pc, slotId, draggedPart, undefined, {
+          hideHints: get().labSessionMode === 'timed',
+        });
         set({
           pc: state,
           lastMistake: placed ? null : buildLabMistake('pc', state.message),
@@ -1897,7 +1899,14 @@ export const useStreakByteStore = create<StreakByteStore>()(
 
       placePcCasePart: (slotId, draggedPart) => {
         if (get().labTimedOut) return false;
-        const { state, placed } = placeCasePartRule(get().pc, slotId, draggedPart);
+        const { state, placed } = placeCasePartRule(
+          get().pc,
+          slotId,
+          draggedPart,
+          undefined,
+          undefined,
+          { hideHints: get().labSessionMode === 'timed' },
+        );
         set({
           pc: state,
           lastMistake: placed ? null : buildLabMistake('pc', state.message),
@@ -2193,7 +2202,9 @@ export const useStreakByteStore = create<StreakByteStore>()(
 
       placeNetworkDevice: (spot, draggedDevice) => {
         if (get().labTimedOut) return false;
-        const { state, placed } = placeDevice(get().net, spot, draggedDevice);
+        const { state, placed } = placeDevice(get().net, spot, draggedDevice, {
+          hideHints: get().labSessionMode === 'timed',
+        });
         set({
           net: state,
           lastMistake: placed ? null : buildLabMistake('net', state.message),
@@ -2207,7 +2218,9 @@ export const useStreakByteStore = create<StreakByteStore>()(
 
       wireNetworkLink: (linkId, draggedCable) => {
         if (get().labTimedOut) return false;
-        const { state, wired } = wireLink(get().net, linkId, draggedCable);
+        const { state, wired } = wireLink(get().net, linkId, draggedCable, {
+          hideHints: get().labSessionMode === 'timed',
+        });
         set({
           net: state,
           lastMistake: wired ? null : buildLabMistake('net', state.message),

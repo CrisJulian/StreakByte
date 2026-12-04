@@ -586,22 +586,21 @@ export function PcBuildLab() {
   const draggingMeta = draggingComponent ?? draggingCase ?? draggingCable;
 
   const availableXp = calculateTotalXp(completions, LESSON_XP_BY_KEY, labBonusXp, xpSpent);
+  const isTimedMode = labSessionMode === 'timed';
   const hintUsedForStep = isPcHintUsedForCurrentStep(pc);
   const hasHint = hasNextPcHint(pc);
   const notEnoughXp = availableXp < LAB_HINT_COST_XP;
   const hintDisabled =
-    labTimedOut || labSessionMode === 'timed' || allInstalled || hintUsedForStep || notEnoughXp;
+    labTimedOut || allInstalled || hintUsedForStep || notEnoughXp;
   const hintTitle = labTimedOut
     ? 'Time is up'
-    : labSessionMode === 'timed'
-      ? 'Hints are disabled in Timed mode'
-      : allInstalled
-        ? 'All steps are complete'
-        : hintUsedForStep
-          ? 'Hint already unlocked for this step — complete this step to unlock the next hint'
-          : !hasHint || notEnoughXp
-            ? `Need ${LAB_HINT_COST_XP} XP to buy a hint (you have ${availableXp} XP)`
-            : `Buy next-step hint for ${LAB_HINT_COST_XP} XP`;
+    : allInstalled
+      ? 'All steps are complete'
+      : hintUsedForStep
+        ? 'Hint already unlocked for this step — complete this step to unlock the next hint'
+        : !hasHint || notEnoughXp
+          ? `Need ${LAB_HINT_COST_XP} XP to buy a hint (you have ${availableXp} XP)`
+          : `Buy next-step hint for ${LAB_HINT_COST_XP} XP`;
 
   const cpuAligned = isCpuAligned(pc.cpuRotation, 0);
   const hasCoolerClearanceErr = pc.buildErrors.some((e) => e.includes('cooler height limit'));
@@ -785,6 +784,7 @@ export function PcBuildLab() {
               activeRegion={zoomActive ? activeRegion : 'overview'}
               maxZoom={isTabletViewport ? TABLET_MAX_ZOOM : undefined}
               hideOverviewLabels={isPhoneViewport}
+              hideHints={isTimedMode}
               disabled={labTimedOut}
               onActivateSlot={(slotId) => placePcPart(slotId)}
               onToggleLever={() => toggleCpuLever()}
@@ -1064,16 +1064,18 @@ export function PcBuildLab() {
           )}
 
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={hintDisabled}
-              onClick={triggerPcHint}
-              title={hintTitle}
-              className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3.5 border border-line bg-panel text-ink font-bold text-[11px] uppercase tracking-[0.06em] cursor-pointer transition-colors hover:border-ink hover:bg-panel2 disabled:opacity-45 disabled:cursor-not-allowed"
-            >
-              <Icon name="bulb" className="w-4 h-4" />
-              {hintUsedForStep ? 'Hint used' : `Hint · ${LAB_HINT_COST_XP} XP`}
-            </button>
+            {!isTimedMode && (
+              <button
+                type="button"
+                disabled={hintDisabled}
+                onClick={triggerPcHint}
+                title={hintTitle}
+                className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3.5 border border-line bg-panel text-ink font-bold text-[11px] uppercase tracking-[0.06em] cursor-pointer transition-colors hover:border-ink hover:bg-panel2 disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                <Icon name="bulb" className="w-4 h-4" />
+                {hintUsedForStep ? 'Hint used' : `Hint · ${LAB_HINT_COST_XP} XP`}
+              </button>
+            )}
             {pc.stage === 'case' && (
               <button
                 type="button"

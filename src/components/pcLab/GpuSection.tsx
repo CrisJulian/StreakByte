@@ -9,6 +9,7 @@ interface GpuSectionProps {
   pcieSlot: MotherboardSlotData;
   pc: PcBuildState;
   draggingComponent: PcComponentData | null;
+  hideHints?: boolean;
   disabled: boolean;
   onActivateSlot: (slotId: PcSlotId) => void;
   onToggleGpuLatch: () => void;
@@ -21,6 +22,7 @@ export function GpuSection({
   pcieSlot,
   pc,
   draggingComponent,
+  hideHints = false,
   disabled,
   onActivateSlot,
   onToggleGpuLatch,
@@ -85,6 +87,7 @@ export function GpuSection({
         pc={pc}
         hinted={pc.hintSlots.includes('PCIE')}
         hintTick={pc.hintTick}
+        hideHints={hideHints}
         onPointerDown={startGpuHold}
         onPointerUp={cancelGpuHold}
         onPointerCancel={cancelGpuHold}

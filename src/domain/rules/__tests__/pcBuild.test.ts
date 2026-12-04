@@ -109,6 +109,28 @@ describe('pcBuild rules', () => {
     expect(placed).toBe(false);
     expect(state.bad).toBe(1);
     expect(state.message).toContain('PCIe x16');
+
+    const hidden = placePart(
+      createInitialPcState({ initialCpuRotation: 90 }),
+      'A1',
+      'gpu',
+      undefined,
+      { hideHints: true },
+    );
+    expect(hidden.placed).toBe(false);
+    expect(hidden.state.bad).toBe(1);
+    expect(hidden.state.message).toBe('Not there. That part does not belong in this slot.');
+
+    const hiddenPaste = placePart(
+      createInitialPcState({ initialCpuRotation: 90 }),
+      'M2',
+      'thermal_paste',
+      undefined,
+      { hideHints: true },
+    );
+    expect(hiddenPaste.placed).toBe(false);
+    expect(hiddenPaste.state.bad).toBe(1);
+    expect(hiddenPaste.state.message).toBe('Not there. That part does not belong in this slot.');
   });
 
   it('asks for a part when none is selected', () => {

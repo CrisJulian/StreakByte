@@ -141,18 +141,28 @@ describe('Learn page', () => {
     expect(screen.getByRole('heading', { level: 3, name: 'References' })).toBeInTheDocument();
   });
 
-  it('places pictures side-by-side in front (left) or behind (right) the text with credits', () => {
+  it('places pictures side-by-side in front (left) or behind (right) the text without source credits', () => {
     const { container } = open('hw-1');
     const blocksWithImages = Array.from(container.querySelectorAll('[data-image-side]'));
     expect(blocksWithImages.length).toBe(2);
     expect(blocksWithImages[0]).toHaveAttribute('data-image-side', 'right');
     expect(blocksWithImages[1]).toHaveAttribute('data-image-side', 'left');
 
-    const img = LESSON_CONTENT['hw-1'].sections[0].blocks[0].images![0];
-    const picture = screen.getByAltText(img.alt);
-    expect(picture).toHaveAttribute('src', expect.stringContaining(`lessons/hw/${img.file}`));
-    const figure = picture.closest('figure') as HTMLElement;
-    expect(within(figure).getByText(img.credit!)).toBeInTheDocument();
+    const hwImg = LESSON_CONTENT['hw-1'].sections[0].blocks[0].images![0];
+    const hwPicture = screen.getByAltText(hwImg.alt);
+    expect(hwPicture).toHaveAttribute('src', expect.stringContaining(`lessons/hw/${hwImg.file}`));
+    const hwFigure = hwPicture.closest('figure') as HTMLElement;
+    expect(within(hwFigure).getByText(hwImg.caption)).toBeInTheDocument();
+    expect(within(hwFigure).queryByText(hwImg.credit!)).not.toBeInTheDocument();
+
+    cleanup();
+    open('net-1');
+    const netImg = LESSON_CONTENT['net-1'].sections[0].blocks[0].images![0];
+    const netPicture = screen.getByAltText(netImg.alt);
+    expect(netPicture).toHaveAttribute('src', expect.stringContaining(`lessons/net/${netImg.file}`));
+    const netFigure = netPicture.closest('figure') as HTMLElement;
+    expect(within(netFigure).getByText(netImg.caption)).toBeInTheDocument();
+    expect(within(netFigure).queryByText(netImg.credit!)).not.toBeInTheDocument();
   });
 
   it('filters the Course Outline with search and displays references in the Resources tab', async () => {

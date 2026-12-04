@@ -43,9 +43,6 @@ function LessonFigure({
         </div>
         <figcaption className="font-sans font-normal text-[14px] leading-[1.65] text-ink/85">
           {image.caption}
-          {image.credit ? (
-            <span className="block mt-0.5 text-[14px] text-muted">{image.credit}</span>
-          ) : null}
         </figcaption>
       </figure>
     );
@@ -99,13 +96,13 @@ function LessonBlockView({
       )}
 
       {block.paragraphs?.map((p, idx) => (
-        <p key={idx} className="m-0 font-sans font-normal text-[16px] leading-[1.65] text-ink/90">
+        <p key={idx} className="m-0 font-sans font-normal text-[16px] leading-[1.65] text-ink/90 text-justify">
           {p}
         </p>
       ))}
 
       {block.bullets && block.bullets.length > 0 && (
-        <ul className="grid gap-2 m-0 pl-5 list-disc font-sans font-normal text-[16px] leading-[1.65] text-ink/90">
+        <ul className="grid gap-2 m-0 pl-5 list-disc font-sans font-normal text-[16px] leading-[1.65] text-ink/90 text-justify">
           {block.bullets.map((b, idx) => (
             <li key={idx}>{renderBullet(b)}</li>
           ))}
@@ -113,7 +110,7 @@ function LessonBlockView({
       )}
 
       {block.ordered && block.ordered.length > 0 && (
-        <ol className="grid gap-2.5 m-0 pl-5 list-decimal font-sans font-normal text-[16px] leading-[1.65] text-ink/90">
+        <ol className="grid gap-2.5 m-0 pl-5 list-decimal font-sans font-normal text-[16px] leading-[1.65] text-ink/90 text-justify">
           {block.ordered.map((step, idx) => (
             <li key={idx} className="pl-1">
               {step}
@@ -405,7 +402,7 @@ export function LearnView() {
               </h2>
 
               {clampedStepIdx === 0 && (
-                <p className="mt-3 mb-0 px-4 py-2.5 border-l-2 border-cyan bg-panel2/50 font-sans font-normal text-[16px] leading-[1.65] text-ink/90 max-w-[78ch]">
+                <p className="mt-3 mb-0 px-4 py-2.5 border-l-2 border-cyan bg-panel2/50 font-sans font-normal text-[16px] leading-[1.65] text-ink/90 text-justify max-w-[78ch]">
                   <b className="text-ink font-semibold">Goal:</b> {content.goal}
                 </p>
               )}
@@ -448,7 +445,7 @@ export function LearnView() {
                   <h3 className="m-0 mb-3 font-disp font-extrabold text-[22px] tracking-[-0.015em] text-ink">
                     Key points
                   </h3>
-                  <ul className="grid gap-2.5 m-0 pl-5 list-disc font-sans font-normal text-[16px] leading-[1.65] text-ink">
+                  <ul className="grid gap-2.5 m-0 pl-5 list-disc font-sans font-normal text-[16px] leading-[1.65] text-ink text-justify">
                     {content.keyPoints.map((point) => (
                       <li key={point}>{point}</li>
                     ))}
@@ -459,7 +456,7 @@ export function LearnView() {
                   <h3 className="m-0 mb-3 font-disp font-extrabold text-[22px] tracking-[-0.015em] text-ink">
                     Common mistakes
                   </h3>
-                  <ul className="grid gap-2.5 m-0 pl-5 list-disc font-sans font-normal text-[16px] leading-[1.65] text-muted">
+                  <ul className="grid gap-2.5 m-0 pl-5 list-disc font-sans font-normal text-[16px] leading-[1.65] text-muted text-justify">
                     {content.commonMistakes.map((mistake) => (
                       <li key={mistake}>{mistake}</li>
                     ))}
@@ -846,7 +843,7 @@ export function LearnView() {
                 <h2 className="m-0 font-head font-semibold text-[16px] tracking-[-0.015em] text-cyan">
                   Lesson goal
                 </h2>
-                <p className="m-0 mt-1.5 font-sans font-normal text-[15px] leading-[1.65] text-ink/90">
+                <p className="m-0 mt-1.5 font-sans font-normal text-[15px] leading-[1.65] text-ink/90 text-justify">
                   {content.goal}
                 </p>
               </div>
@@ -855,7 +852,7 @@ export function LearnView() {
                 <h2 className="m-0 font-head font-semibold text-[16px] tracking-[-0.015em] text-ink">
                   Key takeaways
                 </h2>
-                <ul className="m-0 mt-2 pl-4 list-disc grid gap-1.5 font-sans font-normal text-[15px] leading-[1.65] text-ink/85">
+                <ul className="m-0 mt-2 pl-4 list-disc grid gap-1.5 font-sans font-normal text-[15px] leading-[1.65] text-ink/85 text-justify">
                   {content.keyPoints.map((pt) => (
                     <li key={pt}>{pt}</li>
                   ))}

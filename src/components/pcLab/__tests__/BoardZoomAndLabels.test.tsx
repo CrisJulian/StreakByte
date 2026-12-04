@@ -289,10 +289,8 @@ describe('Mobile board label suppression and zoom-to-region behavior', () => {
       }
     }
 
-    // (c) Hints and Study Buddy remain locked in timed exam mode
-    const hintBtn = screen.getByRole('button', { name: /Hint/i });
-    expect(hintBtn).toBeDisabled();
-    expect(hintBtn).toHaveAttribute('title', 'Hints are disabled in Timed mode');
+    // (c) Hints are removed and Study Buddy remains locked in timed exam mode
+    expect(screen.queryByRole('button', { name: /Hint/i })).not.toBeInTheDocument();
     const xpBeforeHint = useStreakByteStore.getState().xpSpent;
     act(() => {
       useStreakByteStore.getState().triggerPcHint();
@@ -304,6 +302,52 @@ describe('Mobile board label suppression and zoom-to-region behavior', () => {
     });
     expect(useStreakByteStore.getState().chat.open).toBe(false);
     expect(useStreakByteStore.getState().toastMessage).toMatch(/lab exams/i);
+  });
+
+  it('suppresses drag valid-target glow on BoardView when hideHints is true', () => {
+    const pc = createInitialPcState({ initialCpuRotation: 0, buildMode: 'guided' });
+    const noop = () => { };
+
+    const { container: guidedContainer } = render(
+      <BoardView
+        board={DEFAULT_MOTHERBOARD}
+        pc={pc}
+        draggingPartId="gpu"
+        showDebug={false}
+        onActivateSlot={noop}
+        onToggleLever={noop}
+        onApplyPaste={noop}
+        onToggleRamClips={noop}
+        onSeatRamStick={noop}
+        onRemoveM2Screw={noop}
+        onPressM2Flat={noop}
+        onFastenM2Screw={noop}
+        onToggleGpuLatch={noop}
+        onSeatGpuCard={noop}
+      />,
+    );
+    expect(guidedContainer.querySelector('[data-slot="PCIE"]')).toHaveClass('valid-target');
+
+    const { container: timedContainer } = render(
+      <BoardView
+        board={DEFAULT_MOTHERBOARD}
+        pc={pc}
+        draggingPartId="gpu"
+        hideHints
+        showDebug={false}
+        onActivateSlot={noop}
+        onToggleLever={noop}
+        onApplyPaste={noop}
+        onToggleRamClips={noop}
+        onSeatRamStick={noop}
+        onRemoveM2Screw={noop}
+        onPressM2Flat={noop}
+        onFastenM2Screw={noop}
+        onToggleGpuLatch={noop}
+        onSeatGpuCard={noop}
+      />,
+    );
+    expect(timedContainer.querySelector('[data-slot="PCIE"]')).not.toHaveClass('valid-target');
   });
 
   it('keeps desktop on overview by default and keeps Debug/Ref Art overlays working with filtered pills when zoomed', async () => {

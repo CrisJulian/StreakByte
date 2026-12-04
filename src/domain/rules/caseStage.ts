@@ -815,6 +815,7 @@ export function placeCasePart(
   draggedPart?: PcComponentId,
   board: MotherboardData = DEFAULT_MOTHERBOARD,
   components: readonly PcComponentData[] = PC_COMPONENTS,
+  options?: { hideHints?: boolean },
 ): CaseActionResult {
   const partId = draggedPart ?? pc.selectedPart;
   if (!partId) {
@@ -848,6 +849,8 @@ export function placeCasePart(
     };
   }
 
+  const wrongBayMsg = 'Not there. That part does not belong in this bay.';
+
   if (slotId === 'IO_CUTOUT') {
     if (partId === 'io_shield') {
       return installIoShield(pc, board, components);
@@ -857,7 +860,9 @@ export function placeCasePart(
       state: {
         ...pc,
         bad: pc.bad + 1,
-        message: 'Not there. Only the Rear I/O shield fits in the rear cutout.',
+        message: options?.hideHints
+          ? wrongBayMsg
+          : 'Not there. Only the Rear I/O shield fits in the rear cutout.',
       },
     };
   }
@@ -874,8 +879,9 @@ export function placeCasePart(
       state: {
         ...pc,
         bad: pc.bad + 1,
-        message:
-          'Not there. Seat the Assembled AM5 board or insert Motherboard screws into the standoffs.',
+        message: options?.hideHints
+          ? wrongBayMsg
+          : 'Not there. Seat the Assembled AM5 board or insert Motherboard screws into the standoffs.',
       },
     };
   }
@@ -892,7 +898,9 @@ export function placeCasePart(
       state: {
         ...pc,
         bad: pc.bad + 1,
-        message: 'Not there. Mount a power supply or insert PSU screws in the PSU bay.',
+        message: options?.hideHints
+          ? wrongBayMsg
+          : 'Not there. Mount a power supply or insert PSU screws in the PSU bay.',
       },
     };
   }
@@ -906,7 +914,9 @@ export function placeCasePart(
       state: {
         ...pc,
         bad: pc.bad + 1,
-        message: 'Not there. Fasten the GPU bracket screw on the rear expansion bracket.',
+        message: options?.hideHints
+          ? wrongBayMsg
+          : 'Not there. Fasten the GPU bracket screw on the rear expansion bracket.',
       },
     };
   }
