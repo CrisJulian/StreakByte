@@ -11,11 +11,16 @@ const mockAuth = vi.hoisted(() => ({
   signOut: vi.fn(),
 }));
 
-vi.mock('../supabaseClient', () => ({
-  supabase: { auth: mockAuth },
-}));
+vi.mock('../supabaseClient', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../supabaseClient')>();
+  return {
+    ...actual,
+    supabase: { auth: mockAuth },
+  };
+});
 
 import { supabaseAuth } from '../supabaseAuth';
+import { authStorage, setAuthPersistence } from '../supabaseClient';
 
 describe('supabaseAuth adapter', () => {
   beforeEach(() => {
@@ -171,5 +176,32 @@ describe('supabaseAuth adapter', () => {
 
     stop();
     expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('switches auth storage between sessionStorage and localStorage based on keepLoggedIn', async () => {
+    localStorage.clear();
+    sessionStorage.clear();
+
+    setAuthPersistence(false);
+    authStorage.setItem('sb-token', 'ephemeral-jwt');
+    expect(sessionStorage.getItem('sb-token')).toBe('ephemeral-jwt');
+    expect(localStorage.getItem('sb-token')).toBeNull();
+    expect(authStorage.getItem('sb-token')).toBe('ephemeral-jwt');
+
+    setAuthPersistence(true);
+    authStorage.setItem('sb-token', 'persistent-jwt');
+    expect(localStorage.getItem('sb-token')).toBe('persistent-jwt');
+    expect(sessionStorage.getItem('sb-token')).toBeNull();
+
+    authStorage.removeItem('sb-token');
+    expect(localStorage.getItem('sb-token')).toBeNull();
+    expect(sessionStorage.getItem('sb-token')).toBeNull();
+
+    mockAuth.signInWithPassword.mockResolvedValue({
+      data: { user: { id: 'u-4', email: 'test@example.com', user_metadata: {} } },
+      error: null,
+    });
+    await supabaseAuth.signIn('test@example.com', 'password123', false);
+    expect(sessionStorage.getItem('sb-auth-ephemeral')).toBe('1');
   });
 });

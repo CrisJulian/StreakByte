@@ -1,5 +1,5 @@
 import type { AuthService, AuthUser } from '../../application/ports';
-import { supabase } from './supabaseClient';
+import { setAuthPersistence, supabase } from './supabaseClient';
 
 function requireSupabase() {
   if (!supabase) {
@@ -46,13 +46,10 @@ export const supabaseAuth: AuthService = {
   async signIn(email, password, keepLoggedIn) {
     if (!email.trim() || !password) throw new Error('Enter your email and password.');
     const client = requireSupabase();
+    setAuthPersistence?.(keepLoggedIn);
     const { data, error } = await client.auth.signInWithPassword({ email: email.trim(), password });
     if (error) throw new Error(error.message);
     if (!data.user) throw new Error('Sign-in failed. Try again.');
-    if (!keepLoggedIn) {
-      // Supabase persists sessions by default; sign out locally on tab close
-      window.addEventListener('beforeunload', () => void client.auth.signOut(), { once: true });
-    }
     return toAuthUser(data.user);
   },
 
@@ -60,6 +57,7 @@ export const supabaseAuth: AuthService = {
     if (!email.includes('@')) throw new Error('Use a valid email address.');
     if (password.length < 8) throw new Error('Password must be at least 8 characters.');
     const client = requireSupabase();
+    setAuthPersistence?.(true);
     const { data, error } = await client.auth.signUp({
       email: email.trim(),
       password,
@@ -75,6 +73,7 @@ export const supabaseAuth: AuthService = {
 
   async signInWithGoogle() {
     const client = requireSupabase();
+    setAuthPersistence?.(true);
     const { error } = await client.auth.signInWithOAuth({
       provider: 'google',
       options: {
@@ -106,5 +105,6 @@ export const supabaseAuth: AuthService = {
   async signOut() {
     if (!supabase) return;
     await supabase.auth.signOut();
+    setAuthPersistence?.(true);
   },
 };
