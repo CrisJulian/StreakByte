@@ -1,6 +1,26 @@
-import { describe, expect, it, vi } from 'vitest';
-import { geminiStudyBuddy, STUDY_BUDDY_SYSTEM_INSTRUCTION } from '../geminiStudyBuddy';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  fetchProxyReply,
+  geminiStudyBuddy,
+  STUDY_BUDDY_SYSTEM_INSTRUCTION,
+} from '../geminiStudyBuddy';
 import { STUDY_BUDDY_GREETING } from '../../../data/studyBuddy';
+import { POST as studyBuddyPost } from '../../../../api/study-buddy';
+
+const mockSupabaseClient = vi.hoisted(() => ({
+  auth: {
+    getSession: vi.fn(),
+    getUser: vi.fn(),
+  },
+}));
+
+vi.mock('../../supabase/supabaseClient', () => ({
+  supabase: mockSupabaseClient,
+}));
+
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: vi.fn(() => mockSupabaseClient),
+}));
 
 const { capturedPrompts } = vi.hoisted(() => ({
   capturedPrompts: [] as Array<{ contents: unknown[]; config?: { systemInstruction?: string } }>,
@@ -29,6 +49,12 @@ vi.mock('@google/genai', () => {
 });
 
 describe('geminiStudyBuddy adapter', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.clearAllMocks();
+  });
+
   it('exposes the standard Study Buddy greeting', () => {
     expect(geminiStudyBuddy.greeting).toBe(STUDY_BUDDY_GREETING);
   });
@@ -93,5 +119,72 @@ describe('geminiStudyBuddy adapter', () => {
     const lastCall = capturedPrompts[capturedPrompts.length - 1];
     const lastContent = JSON.stringify(lastCall?.contents ?? []);
     expect(lastContent).toContain('Quiz Coaching Mode');
+  });
+
+  it('calls /api/study-buddy proxy with Supabase Bearer token', async () => {
+    mockSupabaseClient.auth.getSession.mockResolvedValue({
+      data: { session: { access_token: 'jwt-123' } },
+    });
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ reply: 'BYTE Proxy: RAM notch prevents wrong generation!' }),
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const reply = await fetchProxyReply('Explain the RAM key notch', { currentLesson: 'hw-3' });
+    expect(reply).toBe('BYTE Proxy: RAM notch prevents wrong generation!');
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/study-buddy',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ Authorization: 'Bearer jwt-123' }),
+      }),
+    );
+  });
+
+  it('enforces auth, validates inputs, and calls Gemini on /api/study-buddy POST', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://example.supabase.co');
+    vi.stubEnv('SUPABASE_ANON_KEY', 'anon-key');
+    vi.stubEnv('GEMINI_API_KEY', 'valid-server-key');
+
+    // Missing Bearer token -> 401
+    const unauthRes = await studyBuddyPost(
+      new Request('https://streakbyte.app/api/study-buddy', {
+        method: 'POST',
+        body: JSON.stringify({ question: 'What is RAM?' }),
+      }),
+    );
+    expect(unauthRes.status).toBe(401);
+
+    // Authenticated user + blank question -> 400
+    mockSupabaseClient.auth.getUser.mockResolvedValue({
+      data: { user: { id: 'u-1' } },
+      error: null,
+    });
+    const badBodyRes = await studyBuddyPost(
+      new Request('https://streakbyte.app/api/study-buddy', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer jwt-123' },
+        body: JSON.stringify({ question: '   ' }),
+      }),
+    );
+    expect(badBodyRes.status).toBe(400);
+
+    // Valid authenticated request -> 200 with no-store cache header
+    const okRes = await studyBuddyPost(
+      new Request('https://streakbyte.app/api/study-buddy', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer jwt-123' },
+        body: JSON.stringify({
+          question: 'What is dual channel?',
+          context: { currentLesson: 'hw-3', inActiveQuiz: true },
+        }),
+      }),
+    );
+    expect(okRes.status).toBe(200);
+    expect(okRes.headers.get('Cache-Control')).toBe('no-store');
+    await expect(okRes.json()).resolves.toEqual({
+      reply: 'BYTE AI: Dual-channel memory doubles bandwidth between CPU and RAM modules.',
+    });
   });
 });

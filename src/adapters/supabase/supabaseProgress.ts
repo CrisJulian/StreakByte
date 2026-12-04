@@ -552,6 +552,30 @@ export const supabaseProgress: ProgressRepository = {
       throw new Error('Enter a 6-character classroom code.');
     }
 
+    const rpcRes = await supabase.rpc('join_classroom', { p_code: code });
+    const rpcData = rpcRes?.data;
+    const rpcErr = rpcRes?.error;
+    if (!rpcErr && rpcData) {
+      const row = (Array.isArray(rpcData) ? rpcData[0] : rpcData) as Record<string, unknown> | undefined;
+      if (
+        row &&
+        typeof row.id === 'string' &&
+        typeof row.name === 'string' &&
+        typeof row.join_code === 'string'
+      ) {
+        return {
+          id: row.id,
+          name: row.name,
+          joinCode: row.join_code,
+          createdBy: String(row.created_by ?? ''),
+          memberCount: Math.max(1, Number(row.member_count) || 1),
+        };
+      }
+    }
+    if (rpcErr && rpcErr.code !== 'PGRST202') {
+      throw new Error(rpcErr.message || 'No classroom found with that join code.');
+    }
+
     const { data: room, error: findErr } = await supabase
       .from('classrooms')
       .select('id, name, join_code, created_by')

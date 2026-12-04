@@ -15,6 +15,7 @@ vi.mock('../supabaseClient', () => ({
 }));
 
 import { supabaseProgress } from '../supabaseProgress';
+import { localProgress } from '../../local/localProgress';
 import { localSyncQueue } from '../../local/localSyncQueue';
 import type { LessonCompletion } from '../../../domain/entities/progress';
 
@@ -507,5 +508,42 @@ describe('supabaseProgress adapter', () => {
       'hw-1': [0],
       'hw-2': [0, 1],
     });
+  });
+
+  it('uses join_classroom RPC first and strips geminiApiKey from local settings storage', async () => {
+    mockGetSession.mockResolvedValue({ data: { session: { user: { id: 'u-1' } } } });
+    mockRpc.mockResolvedValueOnce({
+      data: {
+        id: 'c-99',
+        name: 'Cybersec Section A',
+        join_code: 'SEC999',
+        created_by: 'u-teacher',
+        member_count: 14,
+      },
+      error: null,
+    });
+
+    const room = await supabaseProgress.joinClassroom('sec-999');
+    expect(mockRpc).toHaveBeenCalledWith('join_classroom', { p_code: 'SEC999' });
+    expect(room).toEqual({
+      id: 'c-99',
+      name: 'Cybersec Section A',
+      joinCode: 'SEC999',
+      createdBy: 'u-teacher',
+      memberCount: 14,
+    });
+
+    await localProgress.saveSettings({
+      displayName: 'Ada',
+      email: 'ada@example.com',
+      selectedTracks: ['hw', 'net'],
+      onboardingCompleted: true,
+      dailyGoal: '5',
+      dailyReminder: true,
+      soundEffects: true,
+      hintsByDefault: true,
+      geminiApiKey: 'AIza-should-not-be-saved',
+    });
+    expect(localStorage.getItem('streakbyte-settings') || '').not.toContain('AIza-should-not-be-saved');
   });
 });

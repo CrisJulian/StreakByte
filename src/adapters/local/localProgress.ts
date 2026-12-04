@@ -130,7 +130,8 @@ export const localProgress: ProgressRepository = {
     }
   },
   async saveSettings(settings) {
-    safeLocalStorage.set(SETTINGS_KEY, JSON.stringify(settings));
+    const { geminiApiKey: _omit, ...safeSettings } = settings;
+    safeLocalStorage.set(SETTINGS_KEY, JSON.stringify(safeSettings));
   },
   async loadLessonCompletions() {
     return readCompletions();
