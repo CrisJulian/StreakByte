@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DuelSubscription } from '../application/ports';
 import { playSfx } from '../audio/soundEffects';
 import { CornerBrackets } from '../components/ByteMascotSvg';
@@ -80,12 +80,12 @@ function BinaryByteBar({
           <span
             key={idx}
             className={`h-6 border text-xs font-mono font-bold grid place-items-center transition-colors ${bit === 1
-                ? 'border-green bg-green/20 text-green'
-                : bit === 0
-                  ? 'border-red bg-red/20 text-red'
-                  : dark
-                    ? 'border-white/20 bg-white/10 text-white/60'
-                    : 'border-line bg-panel2 text-muted'
+              ? 'border-green bg-green/20 text-green'
+              : bit === 0
+                ? 'border-red bg-red/20 text-red'
+                : dark
+                  ? 'border-white/20 bg-white/10 text-white/60'
+                  : 'border-line bg-panel2 text-muted'
               }`}
           >
             {bit === undefined ? '_' : bit}
@@ -152,9 +152,16 @@ export function ArenaView() {
   const [localDone, setLocalDone] = useState(false);
   const [localElapsedMs, setLocalElapsedMs] = useState<number | null>(null);
   const [localBonusMs, setLocalBonusMs] = useState(0);
+  const [submitState, setSubmitState] = useState<'idle' | 'submitting' | 'failed'>('idle');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const subRef = useRef<DuelSubscription | null>(null);
+  const pendingSubmissionRef = useRef<{
+    score: number;
+    timeMs: number;
+    answers: Array<number | null>;
+  } | null>(null);
+  const inFlightSubmitRef = useRef(false);
 
   const isTestDuel = activeDuel?.id === LOCAL_TEST_DUEL_ID;
 
@@ -170,6 +177,9 @@ export function ArenaView() {
     setLocalDone(false);
     setLocalElapsedMs(null);
     setLocalBonusMs(0);
+    setSubmitState('idle');
+    pendingSubmissionRef.current = null;
+    inFlightSubmitRef.current = false;
     setOpponentProgress(null);
   }, [activeDuel?.id, activeDuel?.startedAt, setOpponentProgress]);
 
@@ -357,6 +367,48 @@ export function ArenaView() {
     return () => clearInterval(id);
   }, [activeDuel?.status, activeDuel?.startedAt, effectivelyDone]);
 
+  const submitLockedResult = useCallback(
+    async (payload: { score: number; timeMs: number; answers: Array<number | null> }) => {
+      if (inFlightSubmitRef.current) return;
+      inFlightSubmitRef.current = true;
+      setSubmitState('submitting');
+      try {
+        const ok = await submitDuelResult(payload.score, payload.timeMs, payload.answers);
+        if (ok) {
+          pendingSubmissionRef.current = null;
+          setSubmitState('idle');
+          subRef.current?.notifySync();
+        } else {
+          setSubmitState('failed');
+        }
+      } finally {
+        inFlightSubmitRef.current = false;
+      }
+    },
+    [submitDuelResult],
+  );
+
+  useEffect(() => {
+    if (
+      activeDuel?.status !== 'active' ||
+      isTestDuel ||
+      !localDone ||
+      myServerScore !== null ||
+      submitState !== 'failed' ||
+      !pendingSubmissionRef.current
+    ) {
+      return undefined;
+    }
+
+    const timer = setTimeout(() => {
+      const pending = pendingSubmissionRef.current;
+      if (pending) {
+        void submitLockedResult(pending);
+      }
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [activeDuel?.status, isTestDuel, localDone, myServerScore, submitState, submitLockedResult]);
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
@@ -456,12 +508,16 @@ export function ArenaView() {
 
     setTimeout(() => {
       if (isLast) {
+        const payload = {
+          score: nextScore,
+          timeMs: effectiveElapsedMs,
+          answers: nextAnswers,
+        };
+        pendingSubmissionRef.current = payload;
         setLocalDone(true);
         setLocalElapsedMs(effectiveElapsedMs);
         setLocalBonusMs(bonusMs);
-        void submitDuelResult(nextScore, effectiveElapsedMs, nextAnswers).then(() => {
-          subRef.current?.notifySync();
-        });
+        void submitLockedResult(payload);
       } else {
         setQIndex(nextAnswered);
         setPickedChoice(null);
@@ -492,7 +548,7 @@ export function ArenaView() {
     isMatchActive && countdownSec === 0 && !effectivelyDone && currentDuelQuestion,
   );
   const questionCardRef = useRef<HTMLDivElement | null>(null);
-  const pickAnswerRef = useRef<(idx: number) => void>(() => {});
+  const pickAnswerRef = useRef<(idx: number) => void>(() => { });
   pickAnswerRef.current = handlePickAnswer;
 
   useEffect(() => {
@@ -560,8 +616,8 @@ export function ArenaView() {
                 aria-pressed={arenaTab === 'duel'}
                 onClick={() => setArenaTab('duel')}
                 className={`min-h-10 px-4 border-0 font-bold text-[10.5px] uppercase tracking-[0.06em] cursor-pointer transition-colors ${arenaTab === 'duel'
-                    ? 'bg-cyan text-cyan-ink'
-                    : 'bg-transparent text-ink hover:bg-panel2'
+                  ? 'bg-cyan text-cyan-ink'
+                  : 'bg-transparent text-ink hover:bg-panel2'
                   }`}
               >
                 Live 1v1 Duels
@@ -572,8 +628,8 @@ export function ArenaView() {
                 aria-pressed={arenaTab === 'practice'}
                 onClick={() => setArenaTab('practice')}
                 className={`min-h-10 px-4 border-0 border-l border-ink font-bold text-[10.5px] uppercase tracking-[0.06em] transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${arenaTab === 'practice'
-                    ? 'bg-cyan text-cyan-ink'
-                    : 'bg-transparent text-ink hover:bg-panel2 cursor-pointer'
+                  ? 'bg-cyan text-cyan-ink'
+                  : 'bg-transparent text-ink hover:bg-panel2 cursor-pointer'
                   }`}
               >
                 Solo Practice
@@ -705,8 +761,8 @@ export function ArenaView() {
                         setWagerXp(w);
                       }}
                       className={`min-h-10 px-2 border text-[10.5px] font-bold uppercase tracking-[0.04em] cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${selected
-                          ? 'bg-cyan text-cyan-ink border-cyan'
-                          : 'bg-panel text-ink border-line hover:border-ink'
+                        ? 'bg-cyan text-cyan-ink border-cyan'
+                        : 'bg-panel text-ink border-line hover:border-ink'
                         }`}
                     >
                       {w === 0 ? 'Friendly (0 XP)' : `${w} XP`}
@@ -719,8 +775,8 @@ export function ArenaView() {
                   aria-pressed={wagerMode === 'streak'}
                   onClick={() => setWagerMode('streak')}
                   className={`min-h-10 px-2 border text-[10.5px] font-bold uppercase tracking-[0.04em] cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${wagerMode === 'streak'
-                      ? 'bg-cyan text-cyan-ink border-cyan'
-                      : 'bg-panel text-ink border-line hover:border-ink'
+                    ? 'bg-cyan text-cyan-ink border-cyan'
+                    : 'bg-panel text-ink border-line hover:border-ink'
                     }`}
                 >
                   🔥 Streak Breaker
@@ -948,8 +1004,8 @@ export function ArenaView() {
                 disabled={busy}
                 onClick={() => void handleToggleReady()}
                 className={`sb-cut min-h-11 px-5 border font-bold text-[11px] uppercase tracking-[0.06em] cursor-pointer transition-colors ${myRoomReady
-                    ? 'border-line bg-panel2 text-ink'
-                    : 'border-cyan bg-cyan text-cyan-ink hover:brightness-110'
+                  ? 'border-line bg-panel2 text-ink'
+                  : 'border-cyan bg-cyan text-cyan-ink hover:brightness-110'
                   }`}
               >
                 {myRoomReady ? 'Cancel Ready' : 'Ready Up'}
@@ -1086,9 +1142,35 @@ export function ArenaView() {
                       Includes -{(localBonusMs / 1000).toFixed(1)}s streak speed bonus!
                     </p>
                   )}
-                  <p className="m-0 text-sm text-muted">
-                    Waiting for {opponentName} to finish…
-                  </p>
+                  {!isTestDuel && myServerScore === null && submitState === 'submitting' ? (
+                    <p className="m-0 text-sm text-muted">Saving your score…</p>
+                  ) : !isTestDuel && myServerScore === null && submitState === 'failed' ? (
+                    <div className="grid gap-3 justify-items-center">
+                      <p className="m-0 text-sm font-semibold text-red">
+                        Could not save your score yet. Retrying automatically…
+                      </p>
+                      {pendingSubmissionRef.current && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const pending = pendingSubmissionRef.current;
+                            if (pending) {
+                              void submitLockedResult(pending);
+                            }
+                          }}
+                          className="sb-cut-sm min-h-10 px-5 border border-cyan bg-cyan text-cyan-ink text-xs font-bold uppercase tracking-[0.06em] cursor-pointer hover:brightness-110"
+                        >
+                          Retry Submit
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="m-0 text-sm text-muted">
+                      {opponentProgress?.finished
+                        ? 'Finalizing battle results…'
+                        : `Waiting for ${opponentName} to finish…`}
+                    </p>
+                  )}
                 </div>
               ) : (
                 duelQuestions[qIndex] && (
@@ -1105,8 +1187,8 @@ export function ArenaView() {
                       {duelQuestions[qIndex].kind !== 'quiz' && (
                         <span
                           className={`px-2.5 py-1 border text-[11px] font-bold uppercase tracking-[0.05em] ${duelQuestions[qIndex].kind === 'generated'
-                              ? 'border-cyan/50 bg-you text-cyan'
-                              : 'border-line bg-panel3 text-ink'
+                            ? 'border-cyan/50 bg-you text-cyan'
+                            : 'border-line bg-panel3 text-ink'
                             }`}
                         >
                           {duelQuestions[qIndex].kind === 'generated' ? 'Live Generated' : 'Troubleshoot'}
@@ -1253,10 +1335,10 @@ export function ArenaView() {
               label: string;
               count: number;
             }> = [
-              { id: 'all', label: 'All', count: review.items.length },
-              { id: 'missed', label: 'Missed', count: review.myWrong + review.myUnanswered },
-              { id: 'correct', label: 'Correct', count: review.myCorrect },
-            ];
+                { id: 'all', label: 'All', count: review.items.length },
+                { id: 'missed', label: 'Missed', count: review.myWrong + review.myUnanswered },
+                { id: 'correct', label: 'Correct', count: review.myCorrect },
+              ];
 
             return (
               <>
@@ -1300,10 +1382,10 @@ export function ArenaView() {
                   </div>
 
                   {(won && activeDuel.bountyXp > 0) ||
-                  (duelQuestions.length > 0 && myScore === duelQuestions.length) ||
-                  (won && activeDuel.fullByteBonusXp > 0) ||
-                  (won && activeDuel.shieldAwarded) ||
-                  (!won && !draw && activeDuel.shieldConsumed) ? (
+                    (duelQuestions.length > 0 && myScore === duelQuestions.length) ||
+                    (won && activeDuel.fullByteBonusXp > 0) ||
+                    (won && activeDuel.shieldAwarded) ||
+                    (!won && !draw && activeDuel.shieldConsumed) ? (
                     <div className="flex flex-wrap gap-2 pt-1">
                       {won && activeDuel.bountyXp > 0 && (
                         <span className="px-3 py-1 bg-cyan/15 border border-cyan/60 text-cyan text-[11px] font-bold uppercase tracking-[0.05em]">
@@ -1403,8 +1485,8 @@ export function ArenaView() {
                               aria-pressed={active}
                               onClick={() => setReviewFilter(opt.id)}
                               className={`min-h-9 px-3.5 border text-xs font-bold uppercase tracking-[0.06em] cursor-pointer transition-colors ${active
-                                  ? 'border-cyan bg-cyan text-cyan-ink'
-                                  : 'border-line bg-panel2 text-muted hover:text-ink'
+                                ? 'border-cyan bg-cyan text-cyan-ink'
+                                : 'border-line bg-panel2 text-muted hover:text-ink'
                                 }`}
                             >
                               {opt.label} ({opt.count})
