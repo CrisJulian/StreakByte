@@ -470,7 +470,7 @@ export interface StreakByteStore {
   startBotTestDuel: (track: DuelTrack) => void;
   joinDuelRoom: (code: string) => Promise<boolean>;
   setDuelReady: (ready: boolean) => Promise<void>;
-  submitDuelResult: (score: number, timeMs: number, answers?: Array<number | null>) => Promise<void>;
+  submitDuelResult: (score: number, timeMs: number, answers?: Array<number | null>) => Promise<boolean>;
   cancelOrForfeitDuel: () => Promise<void>;
   setActiveDuel: (room: DuelRoom | null) => void;
   setOpponentProgress: (progress: DuelProgressEvent | null) => void;
@@ -1373,7 +1373,7 @@ export const useStreakByteStore = create<StreakByteStore>()(
 
       submitDuelResult: async (score, timeMs, answers = []) => {
         const active = get().activeDuel;
-        if (!active) return;
+        if (!active) return false;
         if (active.id === LOCAL_TEST_DUEL_ID) {
           const opp = get().opponentProgress;
           const duelQuestions = active.questionIds
@@ -1403,13 +1403,15 @@ export const useStreakByteStore = create<StreakByteStore>()(
             guestAnswers: botAnswers,
             winnerId,
           });
-          return;
+          return true;
         }
         try {
           const updated = await services.duel.submitResult(active.id, score, timeMs, answers);
           get().setActiveDuel(updated);
+          return true;
         } catch (err) {
           get().showToast(err instanceof Error ? err.message : 'Could not submit duel score.');
+          return false;
         }
       },
 
